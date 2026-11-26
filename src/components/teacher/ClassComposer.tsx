@@ -1,27 +1,58 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import GradeSelector from "@/components/ui/GradeSelector";
-import StageNotice from "@/components/ui/StageNotice";
 import type { Grade } from "@/types/chat";
 
 /**
- * Biểu mẫu tạo lớp học (giao diện Giai đoạn 1).
- * Việc lưu lớp và sinh mã tham gia ngẫu nhiên sẽ hoạt động từ Giai đoạn 2 —
- * nút Tạo lớp bị vô hiệu hóa rõ ràng, không phải nút giả.
+ * Biểu mẫu tạo lớp học — hoạt động thật (Giai đoạn 2).
+ * Sau khi tạo, hệ thống sinh mã tham gia ngẫu nhiên và chuyển
+ * đến trang chi tiết lớp.
  */
 export default function ClassComposer() {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [grade, setGrade] = useState<Grade>(6);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const handleSubmit = async () => {
+    setError(null);
+    if (name.trim().length === 0) {
+      setError("Vui lòng nhập tên lớp.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await fetch("/api/teacher/classes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), grade }),
+      });
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        setError(data?.error?.message ?? "Không tạo được lớp, vui lòng thử lại.");
+        return;
+      }
+
+      router.push(`/classes/${data.class.id}`);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <form className="flex flex-col gap-5 rounded-3xl border border-blue-100 bg-white px-6 py-6 shadow-sm">
-      <StageNotice>
-        <strong>Chưa kích hoạt:</strong> chức năng tạo lớp cần cơ sở dữ liệu
-        (Giai đoạn 2). Bạn có thể điền thử biểu mẫu bên dưới.
-      </StageNotice>
-
+    <form
+      className="flex flex-col gap-5 rounded-3xl border border-blue-100 bg-white px-6 py-6 shadow-sm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) handleSubmit();
+      }}
+    >
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-blue-900">Tên lớp</span>
         <input
@@ -45,13 +76,18 @@ export default function ClassComposer() {
         thức xác thực — mỗi học sinh sẽ có phiên truy cập riêng.
       </div>
 
+      {error ? (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      ) : null}
+
       <button
-        type="button"
-        disabled
-        title="Sẽ kích hoạt từ Giai đoạn 2"
-        className="cursor-not-allowed rounded-2xl bg-blue-200 px-5 py-2.5 text-sm font-semibold text-blue-400"
+        type="submit"
+        disabled={busy}
+        className="rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-200 disabled:text-blue-400"
       >
-        Tạo lớp (kích hoạt từ Giai đoạn 2)
+        {busy ? "Đang tạo lớp…" : "Tạo lớp"}
       </button>
     </form>
   );

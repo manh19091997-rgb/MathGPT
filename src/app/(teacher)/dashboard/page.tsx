@@ -1,13 +1,17 @@
+import { Suspense } from "react";
+
 import EmptyState from "@/components/ui/EmptyState";
 import StageNotice from "@/components/ui/StageNotice";
 import StatCard from "@/components/ui/StatCard";
+import { requireTeacher } from "@/lib/auth/teacher";
+import { listClassesForTeacher } from "@/lib/db/classes";
 
 /**
- * Dashboard giáo viên (Giai đoạn 1 – bố cục giao diện).
+ * Dashboard giáo viên.
  *
- * Nguyên tắc: KHÔNG hiển thị số liệu giả. Khi chưa có cơ sở dữ liệu,
- * các chỉ số hiển thị dấu gạch ngang kèm ghi chú rõ ràng.
- * Số liệu thật sẽ được lấy từ Giai đoạn 2 và Giai đoạn 6.
+ * Nguyên tắc: KHÔNG hiển thị số liệu giả. Số lớp và số học sinh lấy
+ * từ cơ sở dữ liệu thật. Các chỉ số về bài tập sẽ hiển thị từ Giai
+ * đoạn 3 khi tính năng bài tập hoàn thành.
  */
 export default function TeacherDashboardPage() {
   return (
@@ -15,25 +19,52 @@ export default function TeacherDashboardPage() {
       <div>
         <h1 className="text-2xl font-bold text-blue-950">Tổng quan</h1>
         <p className="mt-1 text-sm text-blue-700">
-          Toàn bộ số liệu bên dưới sẽ được lấy từ cơ sở dữ liệu thật của hệ
-          thống.
+          Số liệu lớp và học sinh lấy trực tiếp từ cơ sở dữ liệu của hệ thống.
         </p>
       </div>
 
-      <StageNotice>
-        <strong>Giai đoạn 1 – Chưa có dữ liệu:</strong> cơ sở dữ liệu sẽ được kết
-        nối từ Giai đoạn 2. Sau đó, các chỉ số dưới đây hiển thị số liệu thực tế
-        của lớp và bài tập.
-      </StageNotice>
+      <Suspense fallback={<p className="text-sm text-blue-600">Đang tải số liệu…</p>}>
+        <DashboardStats />
+      </Suspense>
+    </div>
+  );
+}
 
+async function DashboardStats() {
+  const teacher = await requireTeacher();
+  const classes = await listClassesForTeacher(teacher.id);
+
+  const totalClasses = classes.length;
+  const totalStudents = classes.reduce(
+    (sum, klass) => sum + klass.activeMemberCount,
+    0,
+  );
+
+  return (
+    <>
       <section aria-label="Chỉ số tổng quan" className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-        <StatCard label="Tổng số lớp" />
-        <StatCard label="Tổng số học sinh" />
-        <StatCard label="Bài tập đã giao" />
-        <StatCard label="Bài đang chờ hoàn thành" />
-        <StatCard label="Bài đã hoàn thành" />
-        <StatCard label="Tỷ lệ hoàn thành" />
+        <StatCard
+          label="Tổng số lớp"
+          value={String(totalClasses)}
+          note="Dữ liệu thật từ cơ sở dữ liệu"
+        />
+        <StatCard
+          label="Tổng số học sinh"
+          value={String(totalStudents)}
+          note="Học sinh đang hoạt động"
+        />
+        <StatCard label="Bài tập đã giao" note="Tính năng bài tập – Giai đoạn 3" />
+        <StatCard label="Bài đang chờ hoàn thành" note="Tính năng bài tập – Giai đoạn 3" />
+        <StatCard label="Bài đã hoàn thành" note="Tính năng bài tập – Giai đoạn 3" />
+        <StatCard label="Tỷ lệ hoàn thành" note="Tính năng bài tập – Giai đoạn 3" />
       </section>
+
+      {totalClasses === 0 ? (
+        <StageNotice>
+          Bạn chưa có lớp nào. Hãy tạo lớp đầu tiên tại mục{" "}
+          <strong>Lớp học</strong> để bắt đầu.
+        </StageNotice>
+      ) : null}
 
       <section className="grid gap-4 lg:grid-cols-2">
         <div className="flex flex-col gap-3 rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm">
@@ -42,7 +73,7 @@ export default function TeacherDashboardPage() {
           </h2>
           <EmptyState
             title="Chưa có dữ liệu"
-            description="Danh sách câu hỏi có tỷ lệ sai cao sẽ hiển thị tại đây khi học sinh bắt đầu làm bài."
+            description="Danh sách câu hỏi có tỷ lệ sai cao sẽ hiển thị tại đây khi học sinh bắt đầu làm bài (Giai đoạn 6)."
           />
         </div>
 
@@ -52,10 +83,10 @@ export default function TeacherDashboardPage() {
           </h2>
           <EmptyState
             title="Chưa có dữ liệu"
-            description="Phân tích lỗi sai theo chủ đề sẽ hiển thị tại đây dựa trên quá trình làm bài của học sinh."
+            description="Phân tích lỗi sai theo chủ đề sẽ hiển thị tại đây dựa trên quá trình làm bài của học sinh (Giai đoạn 6)."
           />
         </div>
       </section>
-    </div>
+    </>
   );
 }

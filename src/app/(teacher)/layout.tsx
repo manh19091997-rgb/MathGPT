@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import type { ReactNode } from "react";
 
 import Logo from "@/components/layout/Logo";
 import SiteNav from "@/components/layout/SiteNav";
+import TeacherUserMenu from "@/components/teacher/TeacherUserMenu";
 
 /** Các liên kết điều hướng của Teacher Portal. */
 const TEACHER_LINKS = [
@@ -37,14 +39,15 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <SiteNav links={TEACHER_LINKS}>
-        <Link
-          href="/login"
-          className="rounded-full border border-blue-200 px-3.5 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50"
-        >
-          Đăng nhập
-        </Link>
-      </SiteNav>
+      <Suspense
+        fallback={<div className="h-14 border-b border-blue-100 bg-white/90" />}
+      >
+        <SiteNav links={TEACHER_LINKS}>
+          <Suspense fallback={null}>
+            <TeacherUserMenu />
+          </Suspense>
+        </SiteNav>
+      </Suspense>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
     </div>

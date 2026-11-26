@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import type { ReactNode } from "react";
 
 import Logo from "@/components/layout/Logo";
@@ -37,14 +38,18 @@ export default function StudentLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <SiteNav links={STUDENT_LINKS}>
-        <Link
-          href="/join"
-          className="rounded-full border border-blue-200 px-3.5 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50"
-        >
-          Tham gia lớp
-        </Link>
-      </SiteNav>
+      <Suspense
+        fallback={<div className="h-14 border-b border-blue-100 bg-white/90" />}
+      >
+        <SiteNav links={STUDENT_LINKS}>
+          <Link
+            href="/join"
+            className="rounded-full border border-blue-200 px-3.5 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50"
+          >
+            Tham gia lớp
+          </Link>
+        </SiteNav>
+      </Suspense>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
     </div>
