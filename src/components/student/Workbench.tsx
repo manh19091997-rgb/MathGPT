@@ -81,30 +81,30 @@ export default function Workbench() {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-[0.85fr_1.5fr_1fr]">
         {/* ===== KHU VỰC A – ĐỀ BÀI ===== */}
         <section
           aria-label="Đề bài"
           className={`${
             activePanel === "problem" ? "block" : "hidden lg:block"
-          } h-full rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm`}
+          } h-full rounded-3xl border border-blue-100 bg-white px-4 py-4 shadow-sm`}
         >
-          <h2 className="text-lg font-semibold text-blue-950">Đề bài</h2>
+          <h2 className="text-base font-semibold text-blue-950">Đề bài</h2>
 
-          <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-relaxed text-amber-800">
+          <div className="mt-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
             <strong>Xem trước giao diện:</strong> đề bài bên dưới là dữ liệu minh
             họa, không phải bài tập thật. Bài thật sẽ hiển thị tại đây khi giáo
             viên giao bài (Giai đoạn 3–4).
           </div>
 
-          <div className="mt-4 flex flex-col gap-3">
-            <p className="text-sm font-medium text-blue-900">
+          <div className="mt-3 flex flex-col gap-2.5">
+            <p className="text-xs font-medium text-blue-900">
               {SAMPLE_PROBLEM.title}
             </p>
-            <p className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3 text-base text-blue-950">
+            <p className="rounded-2xl border border-blue-100 bg-blue-50/40 px-3 py-2.5 text-sm text-blue-950">
               {SAMPLE_PROBLEM.content}
             </p>
-            <p className="text-sm text-blue-700">
+            <p className="text-xs text-blue-700">
               <strong>Yêu cầu:</strong> {SAMPLE_PROBLEM.requirement}
             </p>
           </div>
@@ -118,7 +118,7 @@ export default function Workbench() {
           } rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm`}
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold text-blue-950">Bài làm</h2>
+            <h2 className="text-xl font-semibold text-blue-950">Bài làm</h2>
             <button
               type="button"
               onClick={addStep}
@@ -140,7 +140,7 @@ export default function Workbench() {
                 className="flex flex-col gap-2 rounded-2xl border border-blue-100 bg-blue-50/30 px-4 py-3"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-blue-900">
+                  <span className="text-base font-semibold text-blue-900">
                     Bước {index + 1}
                   </span>
                   <button
@@ -160,9 +160,9 @@ export default function Workbench() {
                   value={step.content}
                   onChange={(event) => updateStep(step.id, event.target.value)}
                   placeholder="Em làm gì ở bước này? (Ví dụ: Chuyển 5 sang vế phải: 3x = 20 − 5)"
-                  rows={3}
+                  rows={5}
                   maxLength={4000}
-                  className="resize-y rounded-2xl border border-blue-200 bg-white px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:outline-none"
+                  className="resize-y rounded-2xl border border-blue-200 bg-white px-4 py-3 text-base text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:outline-none"
                 />
                 <button
                   type="button"
