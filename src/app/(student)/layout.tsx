@@ -8,7 +8,6 @@ import SiteNav from "@/components/layout/SiteNav";
 /** Các liên kết điều hướng của Student Portal. */
 const STUDENT_LINKS = [
   { href: "/me", label: "Bài tập của em" },
-  { href: "/work", label: "Làm bài" },
   { href: "/chat", label: "Gia sư AI" },
 ] as const;
 

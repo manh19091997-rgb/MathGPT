@@ -165,3 +165,26 @@ export const updateAssignmentSchema = z.object({
     message: "Trạng thái không hợp lệ",
   }),
 });
+
+/** Một bước giải học sinh nhập. */
+export const workStepInputSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, "Bước giải không được để trống")
+    .max(8000, "Mỗi bước tối đa 8000 ký tự"),
+});
+
+/** Tiến độ làm một câu hỏi. */
+export const questionProgressSchema = z.object({
+  questionId: z.string().uuid("Câu hỏi không hợp lệ"),
+  finalAnswer: z.string().trim().max(8000).optional(),
+  steps: z.array(workStepInputSchema).max(50, "Tối đa 50 bước mỗi câu"),
+});
+
+/** Lưu tiến độ làm bài (toàn bộ câu hỏi). */
+export const saveProgressSchema = z.object({
+  questions: z
+    .array(questionProgressSchema)
+    .max(50, "Tối đa 50 câu hỏi mỗi bài"),
+});

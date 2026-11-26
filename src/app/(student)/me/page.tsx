@@ -5,10 +5,18 @@ import StudentLogoutButton from "@/components/student/StudentLogoutButton";
 import EmptyState from "@/components/ui/EmptyState";
 import StageNotice from "@/components/ui/StageNotice";
 import { getCurrentStudent } from "@/lib/auth/studentSession";
+import { listAssignmentsForStudent } from "@/lib/db/submissions";
+
+const STATUS_LABELS: Record<string, string> = {
+  not_started: "Chưa làm",
+  in_progress: "Đang làm",
+  submitted: "Đã nộp",
+  graded: "Đã chấm",
+};
 
 /**
- * Trang chủ học sinh: tên, lớp và danh sách bài tập được giao.
- * Danh sách bài tập sẽ hoạt động từ Giai đoạn 3.
+ * Trang chủ học sinh: tên, lớp và danh sách bài tập được giao
+ * (trạng thái: chưa làm / đang làm / đã hoàn thành).
  */
 export default function StudentHomePage() {
   return (
@@ -42,6 +50,8 @@ async function StudentOverview() {
     );
   }
 
+  const assignments = await listAssignmentsForStudent(student);
+
   return (
     <>
       <section className="rounded-3xl border border-blue-100 bg-white px-6 py-5 shadow-sm">
@@ -56,24 +66,66 @@ async function StudentOverview() {
         </div>
       </section>
 
-      <StageNotice>
-        Tính năng bài tập sẽ hoạt động từ <strong>Giai đoạn 3</strong>. Khi giáo
-        viên giao bài, danh sách bài tập sẽ hiển thị tại đây kèm hạn nộp và trạng
-        thái.
-      </StageNotice>
+      {assignments.length === 0 ? (
+        <EmptyState
+          title="Chưa có bài tập nào"
+          description="Khi giáo viên giao bài, danh sách bài tập sẽ hiển thị tại đây kèm hạn nộp và trạng thái."
+          action={
+            <Link
+              href="/chat"
+              className="rounded-2xl border border-blue-200 bg-white px-5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+            >
+              Thử giao diện Gia sư AI →
+            </Link>
+          }
+        />
+      ) : (
+        <section className="flex flex-col gap-3">
+          {assignments.map((assignment) => {
+            const isDone =
+              assignment.submissionStatus === "submitted" ||
+              assignment.submissionStatus === "graded";
+            return (
+              <Link
+                key={assignment.id}
+                href={`/work/${assignment.id}`}
+                className="rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm transition-shadow hover:shadow-md"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <h2 className="text-lg font-semibold text-blue-950">
+                    {assignment.name}
+                  </h2>
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                      isDone
+                        ? "bg-green-50 text-green-700"
+                        : assignment.submissionStatus === "in_progress"
+                          ? "bg-amber-50 text-amber-700"
+                          : "bg-blue-50 text-blue-600"
+                    }`}
+                  >
+                    {STATUS_LABELS[assignment.submissionStatus]}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-blue-700">
+                  {assignment.questionCount} câu hỏi · {assignment.maxScore} điểm
+                  {assignment.topic ? ` · ${assignment.topic}` : ""}
+                </p>
+                <p className="mt-1 text-xs text-blue-500">
+                  {assignment.dueAt
+                    ? `Hạn nộp: ${new Date(assignment.dueAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
+                    : "Không giới hạn thời gian"}
+                </p>
+              </Link>
+            );
+          })}
+        </section>
+      )}
 
-      <EmptyState
-        title="Chưa có bài tập nào"
-        description="Khi có bài tập, em sẽ thấy ba nhóm: Chưa làm, Đang làm, Đã hoàn thành — kèm hạn nộp cho từng bài."
-        action={
-          <Link
-            href="/work"
-            className="rounded-2xl border border-blue-200 bg-white px-5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
-          >
-            Xem trước giao diện làm bài →
-          </Link>
-        }
-      />
+      <StageNotice>
+        Khu vực <strong>Gia sư AI</strong> (nhận xét từng bước, phát hiện lỗi,
+        gợi ý) sẽ hoạt động từ Giai đoạn 5.
+      </StageNotice>
     </>
   );
 }
