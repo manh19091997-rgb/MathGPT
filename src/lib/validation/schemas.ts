@@ -91,3 +91,77 @@ export const joinClassSchema = z.object({
   classCode: joinCodeSchema,
   displayName: displayNameSchema,
 });
+
+/** Gợi ý bốn cấp của một câu hỏi (nội dung từng cấp, có thể để trống). */
+const hintsSchema = z.object({
+  1: z.string().trim().max(4000).optional(),
+  2: z.string().trim().max(4000).optional(),
+  3: z.string().trim().max(4000).optional(),
+  4: z.string().trim().max(4000).optional(),
+});
+
+/** Một câu hỏi trong bài tập. */
+export const questionDraftSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, "Nội dung câu hỏi không được để trống")
+    .max(8000, "Câu hỏi tối đa 8000 ký tự"),
+  type: z.enum(["tu_luan", "trac_nghiem", "dien_dau"], {
+    message: "Loại câu hỏi không hợp lệ",
+  }),
+  maxScore: z
+    .number({ message: "Điểm câu hỏi không hợp lệ" })
+    .positive("Điểm câu hỏi phải lớn hơn 0")
+    .max(100),
+  expectedAnswer: z.string().trim().max(8000).optional(),
+  referenceSolution: z.string().trim().max(8000).optional(),
+  gradingGuide: z.string().trim().max(8000).optional(),
+  commonMistakes: z.string().trim().max(8000).optional(),
+  expectedSteps: z.string().trim().max(8000).optional(),
+  checkMethod: z.string().trim().max(8000).optional(),
+  hints: hintsSchema.optional(),
+});
+
+/** Tạo bài tập mới (kèm danh sách câu hỏi). */
+export const createAssignmentSchema = z.object({
+  classId: z.string().uuid("Lớp áp dụng không hợp lệ"),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Tên bài tập không được để trống")
+    .max(200, "Tên bài tập tối đa 200 ký tự"),
+  description: z.string().trim().max(4000).optional(),
+  topic: z.string().trim().max(100).optional(),
+  startAt: z.string().datetime({ offset: true }).nullable().optional(),
+  dueAt: z.string().datetime({ offset: true }).nullable().optional(),
+  maxScore: z
+    .number({ message: "Tổng điểm không hợp lệ" })
+    .positive("Tổng điểm phải lớn hơn 0")
+    .max(1000),
+  status: z.enum(["draft", "published"], {
+    message: "Trạng thái không hợp lệ",
+  }),
+  aiEnabled: z.boolean(),
+  hintsEnabled: z.boolean(),
+  maxHintLevel: z
+    .number()
+    .int()
+    .min(1, "Mức gợi ý từ 1 đến 4")
+    .max(4, "Mức gợi ý từ 1 đến 4"),
+  showSolutionAfterSubmit: z.boolean(),
+  maxAttempts: z.number().int().min(1).max(20),
+  allowEditAfterFeedback: z.boolean(),
+  answerOpenAt: z.string().datetime({ offset: true }).nullable().optional(),
+  questions: z
+    .array(questionDraftSchema)
+    .min(1, "Bài tập cần ít nhất một câu hỏi")
+    .max(50, "Tối đa 50 câu hỏi mỗi bài"),
+});
+
+/** Cập nhật trạng thái bài tập (xuất bản / đóng). */
+export const updateAssignmentSchema = z.object({
+  status: z.enum(["published", "closed"], {
+    message: "Trạng thái không hợp lệ",
+  }),
+});

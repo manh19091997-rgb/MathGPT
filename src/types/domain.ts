@@ -111,6 +111,10 @@ export interface QuestionDraft {
   gradingGuide: string;
   /** Các lỗi sai thường gặp. */
   commonMistakes: string;
+  /** Các bước giải mong đợi. */
+  expectedSteps: string;
+  /** Phương pháp kiểm tra kết quả. */
+  checkMethod: string;
   /** Gợi ý theo bốn cấp. */
   hints: Record<HintLevel, string>;
 }

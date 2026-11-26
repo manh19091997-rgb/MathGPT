@@ -1,11 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import GradeSelector from "@/components/ui/GradeSelector";
 import StageNotice from "@/components/ui/StageNotice";
 import { createLocalId } from "@/lib/localId";
-import type { Grade } from "@/types/chat";
 import {
   HINT_LEVELS,
   type HintLevel,
@@ -30,6 +29,8 @@ function createEmptyQuestion(): QuestionDraft {
     referenceSolution: "",
     gradingGuide: "",
     commonMistakes: "",
+    expectedSteps: "",
+    checkMethod: "",
     hints: { 1: "", 2: "", 3: "", 4: "" },
   };
 }
@@ -56,18 +57,32 @@ const QUESTION_TYPE_LABELS: ReadonlyArray<{
   { value: "dien_dau", label: "Điền đáp số" },
 ];
 
+interface ClassOption {
+  id: string;
+  name: string;
+  grade: number;
+}
+
+interface AssignmentComposerProps {
+  /** Các lớp của giáo viên để chọn "lớp áp dụng". */
+  classes: readonly ClassOption[];
+}
+
 /**
- * Trình soạn thảo bài tập (giao diện Giai đoạn 1).
+ * Trình soạn thảo bài tập — hoạt động thật (Giai đoạn 3):
+ * nhập liệu, thêm / xóa câu hỏi, xem trước, lưu bản nháp,
+ * duyệt và xuất bản (giao bài cho lớp).
  *
- * Hoạt động thật ngay: nhập liệu, thêm / xóa câu hỏi, kiểm tra hợp lệ,
- * xem trước bài tập ngay trên trang.
- * Chờ Giai đoạn 3: lưu bản nháp, AI tạo bản nháp, duyệt và xuất bản
- * (các nút này bị vô hiệu hóa rõ ràng — không phải nút giả).
+ * AI không tham gia tạo nội dung ở giai đoạn này — nút "AI tạo
+ * bản nháp" sẽ kích hoạt ở Giai đoạn 5.
  */
-export default function AssignmentComposer() {
+export default function AssignmentComposer({
+  classes,
+}: AssignmentComposerProps) {
+  const router = useRouter();
+  const [classId, setClassId] = useState(classes[0]?.id ?? "");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [grade, setGrade] = useState<Grade>(6);
   const [topic, setTopic] = useState("");
   const [startAt, setStartAt] = useState("");
   const [dueAt, setDueAt] = useState("");
@@ -77,6 +92,8 @@ export default function AssignmentComposer() {
     createEmptyQuestion(),
   ]);
   const [showPreview, setShowPreview] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const updateQuestion = (id: string, patch: Partial<QuestionDraft>) => {
     setQuestions((previous) =>
@@ -97,7 +114,8 @@ export default function AssignmentComposer() {
   };
 
   const addQuestion = () => {
-    setQuestions((previous) => [...previous, createEmptyQuestion()]);
+    const next = createEmptyQuestion();
+    setQuestions((previous) => [...previous, next]);
   };
 
   const removeQuestion = (id: string) => {
@@ -106,17 +124,105 @@ export default function AssignmentComposer() {
     );
   };
 
+  const submit = async (status: "draft" | "published") => {
+    setError(null);
+
+    if (!classId) {
+      setError("Vui lòng chọn lớp áp dụng.");
+      return;
+    }
+    if (name.trim().length === 0) {
+      setError("Vui lòng nhập tên bài tập.");
+      return;
+    }
+    const filledQuestions = questions.filter((q) => q.content.trim().length > 0);
+    if (filledQuestions.length === 0) {
+      setError("Bài tập cần ít nhất một câu hỏi có nội dung.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const response = await fetch("/api/teacher/assignments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          classId,
+          name: name.trim(),
+          description: description.trim() || undefined,
+          topic: topic.trim() || undefined,
+          startAt: startAt ? new Date(startAt).toISOString() : null,
+          dueAt: dueAt ? new Date(dueAt).toISOString() : null,
+          maxScore,
+          status,
+          aiEnabled: support.aiEnabled,
+          hintsEnabled: support.hintsEnabled,
+          maxHintLevel: support.maxHintLevel,
+          showSolutionAfterSubmit: support.showSolutionAfterSubmit,
+          maxAttempts: support.maxAttempts,
+          allowEditAfterFeedback: support.allowEditAfterFeedback,
+          answerOpenAt: support.answerOpenAt
+            ? new Date(support.answerOpenAt).toISOString()
+            : null,
+          questions: filledQuestions.map((q) => ({
+            content: q.content.trim(),
+            type: q.type,
+            maxScore: q.maxScore,
+            expectedAnswer: q.expectedAnswer.trim() || undefined,
+            referenceSolution: q.referenceSolution.trim() || undefined,
+            gradingGuide: q.gradingGuide.trim() || undefined,
+            commonMistakes: q.commonMistakes.trim() || undefined,
+            expectedSteps: q.expectedSteps.trim() || undefined,
+            checkMethod: q.checkMethod.trim() || undefined,
+            hints: {
+              1: q.hints[1]?.trim() || undefined,
+              2: q.hints[2]?.trim() || undefined,
+              3: q.hints[3]?.trim() || undefined,
+              4: q.hints[4]?.trim() || undefined,
+            },
+          })),
+        }),
+      });
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        setError(data?.error?.message ?? "Không lưu được bài tập, vui lòng thử lại.");
+        return;
+      }
+
+      router.push(`/assignments/${data.assignment.id}`);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <StageNotice>
-        <strong>Đã hoạt động:</strong> nhập liệu, thêm / xóa câu hỏi, xem trước
-        bài tập. <strong>Chờ Giai đoạn 3:</strong> lưu bản nháp, AI tạo bản nháp,
-        duyệt và xuất bản.
+        <strong>Đã hoạt động:</strong> nhập liệu, thêm / xóa câu hỏi, xem trước,
+        lưu bản nháp, duyệt và xuất bản. <strong>Chờ Giai đoạn 5:</strong> nút
+        AI tạo bản nháp.
       </StageNotice>
 
       {/* ===== Thông tin bài tập ===== */}
       <section className="flex flex-col gap-4 rounded-3xl border border-blue-100 bg-white px-6 py-6 shadow-sm">
         <h2 className="text-lg font-semibold text-blue-950">Thông tin bài tập</h2>
+
+        <label className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-blue-900">Lớp áp dụng</span>
+          <select
+            value={classId}
+            onChange={(event) => setClassId(event.target.value)}
+            className="rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 focus:border-blue-400 focus:bg-white focus:outline-none"
+          >
+            {classes.map((klass) => (
+              <option key={klass.id} value={klass.id}>
+                {klass.name} (Khối {klass.grade})
+              </option>
+            ))}
+          </select>
+        </label>
 
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-blue-900">Tên bài tập</span>
@@ -137,15 +243,10 @@ export default function AssignmentComposer() {
             onChange={(event) => setDescription(event.target.value)}
             placeholder="Hướng dẫn chung cho học sinh..."
             rows={3}
-            maxLength={2000}
+            maxLength={4000}
             className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
           />
         </label>
-
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-blue-900">Khối lớp</span>
-          <GradeSelector value={grade} onChange={setGrade} />
-        </div>
 
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-blue-900">Chủ đề</span>
@@ -186,7 +287,7 @@ export default function AssignmentComposer() {
               type="number"
               value={maxScore}
               min={1}
-              max={100}
+              max={1000}
               onChange={(event) => setMaxScore(Number(event.target.value))}
               className="rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 focus:border-blue-400 focus:bg-white focus:outline-none"
             />
@@ -346,9 +447,7 @@ export default function AssignmentComposer() {
             className="flex flex-col gap-4 rounded-3xl border border-blue-100 bg-white px-6 py-6 shadow-sm"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-blue-950">
-                Câu {index + 1}
-              </h3>
+              <h3 className="font-semibold text-blue-950">Câu {index + 1}</h3>
               <button
                 type="button"
                 onClick={() => removeQuestion(question.id)}
@@ -374,7 +473,7 @@ export default function AssignmentComposer() {
                 }
                 placeholder="Ví dụ: Giải phương trình 3x + 5 = 20"
                 rows={3}
-                maxLength={4000}
+                maxLength={8000}
                 className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
               />
             </label>
@@ -440,7 +539,7 @@ export default function AssignmentComposer() {
                 }
                 placeholder="Đáp án hoặc kết quả cuối cùng..."
                 rows={2}
-                maxLength={4000}
+                maxLength={8000}
                 className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
               />
             </label>
@@ -457,6 +556,24 @@ export default function AssignmentComposer() {
                   })
                 }
                 placeholder="Lời giải chi tiết để đối chiếu khi chấm..."
+                rows={3}
+                maxLength={8000}
+                className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-blue-900">
+                Các bước giải mong đợi
+              </span>
+              <textarea
+                value={question.expectedSteps}
+                onChange={(event) =>
+                  updateQuestion(question.id, {
+                    expectedSteps: event.target.value,
+                  })
+                }
+                placeholder="Mỗi bước một dòng, ví dụ:&#10;Chuyển 5 sang vế phải&#10;Chia hai vế cho 3"
                 rows={3}
                 maxLength={8000}
                 className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
@@ -499,6 +616,24 @@ export default function AssignmentComposer() {
               />
             </label>
 
+            <label className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-blue-900">
+                Phương pháp kiểm tra kết quả
+              </span>
+              <textarea
+                value={question.checkMethod}
+                onChange={(event) =>
+                  updateQuestion(question.id, {
+                    checkMethod: event.target.value,
+                  })
+                }
+                placeholder="Ví dụ: Thay nghiệm x = 5 vào phương trình: 3.5 + 5 = 20 ✓"
+                rows={2}
+                maxLength={8000}
+                className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
+              />
+            </label>
+
             <div className="flex flex-col gap-3">
               <span className="text-sm font-medium text-blue-900">
                 Gợi ý theo bốn cấp
@@ -536,23 +671,33 @@ export default function AssignmentComposer() {
         </button>
         <button
           type="button"
-          disabled
-          title="Sẽ kích hoạt từ Giai đoạn 3"
-          className="cursor-not-allowed rounded-2xl bg-blue-200 px-5 py-2.5 text-sm font-semibold text-blue-400"
+          onClick={() => submit("draft")}
+          disabled={busy}
+          className="rounded-2xl border border-blue-200 bg-white px-5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
         >
-          Lưu bản nháp (Giai đoạn 3)
+          {busy ? "Đang lưu…" : "Lưu bản nháp"}
+        </button>
+        <button
+          type="button"
+          onClick={() => submit("published")}
+          disabled={busy}
+          className="rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+        >
+          {busy ? "Đang xuất bản…" : "Duyệt và xuất bản"}
         </button>
         <button
           type="button"
           disabled
-          title="Sẽ kích hoạt từ Giai đoạn 3"
+          title="Sẽ kích hoạt từ Giai đoạn 5"
           className="cursor-not-allowed rounded-2xl bg-blue-200 px-5 py-2.5 text-sm font-semibold text-blue-400"
         >
-          Duyệt và xuất bản (Giai đoạn 3)
+          AI tạo bản nháp (Giai đoạn 5)
         </button>
-        <span className="text-xs text-blue-500">
-          AI không được tự động giao bài khi giáo viên chưa duyệt.
-        </span>
+        {error ? (
+          <p role="alert" className="w-full text-sm text-red-600">
+            {error}
+          </p>
+        ) : null}
       </section>
 
       {/* ===== Xem trước ===== */}
@@ -566,24 +711,28 @@ export default function AssignmentComposer() {
             {description ? ` — ${description}` : ""}
           </p>
           <p className="text-xs text-blue-500">
-            Khối lớp {grade} · Chủ đề: {topic || "(chưa nhập)"} · Tổng điểm:{" "}
-            {maxScore}
+            Lớp áp dụng:{" "}
+            {classes.find((c) => c.id === classId)?.name ?? "(chưa chọn)"} · Chủ
+            đề: {topic || "(chưa nhập)"} · Tổng điểm: {maxScore}
           </p>
-          {questions.map((question, index) => (
-            <div
-              key={question.id}
-              className="rounded-2xl border border-blue-100 bg-white px-4 py-4"
-            >
-              <p className="text-sm font-medium text-blue-950">
-                Câu {index + 1} ({question.maxScore} điểm):{" "}
-                {question.content || "(chưa nhập đề bài)"}
-              </p>
-              <p className="mt-1 text-xs text-blue-500">
-                Gợi ý cao nhất được phép: cấp{" "}
-                {support.hintsEnabled ? support.maxHintLevel : "0 (tắt gợi ý)"}
-              </p>
-            </div>
-          ))}
+          {questions
+            .filter((q) => q.content.trim().length > 0)
+            .map((question, index) => (
+              <div
+                key={question.id}
+                className="rounded-2xl border border-blue-100 bg-white px-4 py-4"
+              >
+                <p className="text-sm font-medium text-blue-950">
+                  Câu {index + 1} ({question.maxScore} điểm): {question.content}
+                </p>
+                <p className="mt-1 text-xs text-blue-500">
+                  Gợi ý cao nhất được phép: cấp{" "}
+                  {support.hintsEnabled
+                    ? support.maxHintLevel
+                    : "0 (tắt gợi ý)"}
+                </p>
+              </div>
+            ))}
         </section>
       ) : null}
     </div>
