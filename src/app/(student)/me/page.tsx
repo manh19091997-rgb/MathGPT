@@ -1,0 +1,40 @@
+import Link from "next/link";
+
+import EmptyState from "@/components/ui/EmptyState";
+import StageNotice from "@/components/ui/StageNotice";
+
+/**
+ * Trang chủ học sinh: danh sách bài tập được giao.
+ * Giai đoạn 1: trạng thái rỗng trung thực (chưa tham gia lớp, chưa có bài tập).
+ */
+export default function StudentHomePage() {
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-bold text-blue-950">Bài tập của em</h1>
+        <p className="mt-1 text-sm text-blue-700">
+          Các bài tập giáo viên giao cho lớp của em sẽ hiển thị tại đây.
+        </p>
+      </div>
+
+      <StageNotice>
+        <strong>Giai đoạn 1 – Chưa có dữ liệu:</strong> em chưa tham gia lớp nào.
+        Khi giáo viên tạo lớp và giao bài (Giai đoạn 2–3), danh sách bài tập sẽ
+        xuất hiện tại đây kèm hạn nộp và trạng thái.
+      </StageNotice>
+
+      <EmptyState
+        title="Chưa có bài tập nào"
+        description="Khi có bài tập, em sẽ thấy ba nhóm: Chưa làm, Đang làm, Đã hoàn thành — kèm hạn nộp cho từng bài."
+        action={
+          <Link
+            href="/work"
+            className="rounded-2xl border border-blue-200 bg-white px-5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+          >
+            Xem trước giao diện làm bài →
+          </Link>
+        }
+      />
+    </div>
+  );
+}

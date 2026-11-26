@@ -42,7 +42,7 @@ export default function ChatWindow() {
       id: crypto.randomUUID(),
       role: "system",
       content:
-        "Giai đoạn 1: giao diện đã sẵn sàng. Kết nối AI (giải bài toán thật) sẽ hoạt động từ Giai đoạn 2.",
+        "Đây là bản xem trước giao diện. Kết nối Gia sư AI thật sự sẽ hoạt động từ Giai đoạn 5.",
       createdAt: now,
     };
 

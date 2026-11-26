@@ -35,8 +35,15 @@ Sau đó mở trình duyệt tại địa chỉ: http://localhost:3000
 
 ## Trạng thái hiện tại
 
-- ✅ Giai đoạn 1: Giao diện, cấu trúc dự án, API health
-- ⏳ Giai đoạn 2: Tích hợp AI (AI Provider Adapter, API chat, Orchestrator)
-- ⏳ Giai đoạn 3: Math Verification Engine (kiểm chứng toán học)
-- ⏳ Giai đoạn 4: Hoàn thiện 2 chế độ gia sư
-- ⏳ Giai đoạn 5: Tài liệu và triển khai
+- ✅ Giai đoạn 0: Kiểm tra dự án, bản sao lưu git
+- ✅ Giai đoạn 1: Hai cổng (Giáo viên / Học sinh), toàn bộ giao diện,
+  trang làm bài 3 khu vực, trình soạn thảo bài tập (chưa kết nối cơ sở dữ liệu)
+- ⏳ Giai đoạn 2: Lớp học, mã tham gia, phiên học sinh (Supabase)
+- ⏳ Giai đoạn 3: Tạo và giao bài (có AI tạo bản nháp)
+- ⏳ Giai đoạn 4: Học sinh làm bài, lưu tiến độ, nộp bài
+- ⏳ Giai đoạn 5: AI gia sư, kiểm chứng toán học
+- ⏳ Giai đoạn 6: Báo cáo giáo viên
+- ⏳ Giai đoạn 7: Kiểm thử bảo mật, hoàn thiện, triển khai
+
+> Lưu ý: các nút cần cơ sở dữ liệu đang bị vô hiệu hóa rõ ràng trên giao diện
+> (ghi "kích hoạt từ Giai đoạn X") — đây KHÔNG phải lỗi.
