@@ -58,9 +58,11 @@ export const updateClassSchema = z
   .object({
     name: classNameSchema.optional(),
     grade: gradeSchema.optional(),
-    status: z.enum(["active", "closed"], {
-      message: "Trạng thái không hợp lệ",
-    }),
+    status: z
+      .enum(["active", "closed"], {
+        message: "Trạng thái không hợp lệ",
+      })
+      .optional(),
   })
   .refine(
     (value) =>

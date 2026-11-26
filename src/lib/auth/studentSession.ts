@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 import { createServiceClient } from "@/lib/supabase/server";
 
@@ -60,6 +61,10 @@ export interface CurrentStudent {
  */
 export async function getCurrentStudent(): Promise<CurrentStudent | null> {
   try {
+    // Đánh dấu chạy tại thời điểm yêu cầu (so sánh hạn phiên dùng
+    // thời gian hiện tại — không được tính trước khi kết xuất trang).
+    await connection();
+
     const cookieStore = await cookies();
     const token = cookieStore.get(STUDENT_COOKIE)?.value;
     if (!token) return null;

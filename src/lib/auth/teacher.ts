@@ -1,6 +1,7 @@
 import "server-only";
 
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 
 import { createAuthClient, createServiceClient } from "@/lib/supabase/server";
 
@@ -21,6 +22,10 @@ export interface CurrentTeacher {
  */
 export async function getCurrentTeacher(): Promise<CurrentTeacher | null> {
   try {
+    // Đánh dấu chạy tại thời điểm yêu cầu (thư viện xác thực dùng
+    // thời gian hiện tại — không được tính trước khi kết xuất trang).
+    await connection();
+
     const authClient = await createAuthClient();
     const {
       data: { user },

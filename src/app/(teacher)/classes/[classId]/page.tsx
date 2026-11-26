@@ -14,7 +14,13 @@ import { getClassDetailForTeacher } from "@/lib/db/classes";
 /**
  * Chi tiết lớp học: mã tham gia, danh sách học sinh, quản lý lớp.
  * Chỉ hiển thị nếu lớp thuộc quyền sở hữu của giáo viên đang đăng nhập.
+ *
+ * `instant = false`: tuyến động này chờ máy chủ trả trọn trang thay vì
+ * kết xuất trước từng phần — cách làm chính thức của Next.js 16 cho
+ * tuyến đọc dữ liệu thời điểm yêu cầu (tránh lỗi streaming trong dev).
  */
+export const instant = false;
+
 export default function ClassDetailPage({
   params,
 }: {
@@ -114,7 +120,9 @@ async function ClassDetailView({
                   </p>
                   <p className="text-xs text-blue-500">
                     Tham gia:{" "}
-                    {new Date(member.joined_at).toLocaleString("vi-VN")}
+                    {new Date(member.joined_at).toLocaleString("vi-VN", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                    })}
                     {!member.is_active ? " · Đã vô hiệu hóa" : ""}
                   </p>
                 </div>

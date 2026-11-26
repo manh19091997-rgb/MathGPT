@@ -38,6 +38,9 @@ liệu Supabase. **Toàn bộ miễn phí** — không cần thẻ tín dụng.
 3. Dán (Ctrl+V) vào khung SQL Editor trên Supabase.
 4. Bấm nút **Run** (hoặc Ctrl+Enter).
 5. Thông báo **"Success. No rows returned"** nghĩa là thành công.
+6. **Lặp lại** các bước 2–5 với file
+   `supabase/migrations/0002_grants.sql` (cấp quyền thao tác bảng —
+   **bắt buộc**, thiếu bước này hệ thống sẽ báo lỗi "permission denied").
 
 ## Bước 4. Tắt xác nhận email (để đăng nhập ngay được)
 
