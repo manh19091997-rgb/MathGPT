@@ -61,6 +61,18 @@ export const STEP_STATUS_LABELS: Readonly<Record<StepStatus, string>> = {
   NOT_VERIFIED: "Chưa kiểm chứng",
 };
 
+/** Nhãn loại lỗi sai hiển thị cho người dùng. */
+export const ERROR_KIND_LABELS: Readonly<Record<string, string>> = {
+  CONCEPT_ERROR: "Sai kiến thức",
+  FORMULA_ERROR: "Sai công thức",
+  METHOD_ERROR: "Sai phương pháp",
+  ALGEBRA_ERROR: "Sai biến đổi đại số",
+  CALCULATION_ERROR: "Sai tính toán",
+  CONDITION_ERROR: "Sai/thiếu điều kiện",
+  PRESENTATION_ERROR: "Sai trình bày",
+  INCOMPLETE: "Bài làm chưa hoàn chỉnh",
+};
+
 /** Loại lỗi sai (Phần VII.2). */
 export type ErrorKind =
   | "CONCEPT_ERROR"

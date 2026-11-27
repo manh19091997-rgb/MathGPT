@@ -209,3 +209,15 @@ export const hintRequestSchema = z.object({
     .min(1, "Cấp gợi ý từ 1 đến 4")
     .max(4, "Cấp gợi ý từ 1 đến 4"),
 });
+
+/**
+ * Giáo viên chấm điểm chính thức cho một bài nộp (Phần IX):
+ * AI chỉ đề xuất — giáo viên là người quyết định điểm cuối cùng.
+ */
+export const gradeSubmissionSchema = z.object({
+  score: z
+    .number({ message: "Điểm không hợp lệ" })
+    .min(0, "Điểm không được âm")
+    .max(1000, "Điểm quá lớn"),
+  note: z.string().trim().max(2000).optional(),
+});

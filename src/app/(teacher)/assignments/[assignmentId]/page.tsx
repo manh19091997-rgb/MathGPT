@@ -9,6 +9,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import StageNotice from "@/components/ui/StageNotice";
 import { requireTeacher } from "@/lib/auth/teacher";
 import { getAssignmentDetailForTeacher } from "@/lib/db/assignments";
+import Link from "next/link";
 
 /** Nhãn trạng thái bài tập. */
 const STATUS_LABELS: Record<string, string> = {
@@ -74,7 +75,13 @@ async function AssignmentDetailView({
               : ""}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/assignments/${assignment.id}/report`}
+            className="rounded-2xl border border-blue-200 bg-white px-5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+          >
+            Xem báo cáo →
+          </Link>
           {assignment.status === "draft" ? (
             <>
               <PublishAssignmentButton assignmentId={assignment.id} />
