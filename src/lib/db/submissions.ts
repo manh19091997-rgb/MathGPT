@@ -272,24 +272,48 @@ export async function saveProgressForStudent(
         .eq("id", attemptId);
     }
 
-    // Ghi lại toàn bộ bước giải (thay thế danh sách cũ).
-    await service.from("work_steps").delete().eq("attempt_id", attemptId);
+    // Cập nhật bước giải theo cách GIỮ NGUYÊN ID các bước đã có
+    // (phản hồi AI gắn với bước không bị xóa mất).
+    const { data: existingSteps } = await service
+      .from("work_steps")
+      .select("id, position, content")
+      .eq("attempt_id", attemptId)
+      .order("position", { ascending: true });
 
-    const stepRows = progress.steps
+    const existing = existingSteps ?? [];
+    const targetSteps = progress.steps
       .map((step, index) => ({
-        attempt_id: attemptId,
+        content: step.content.trim(),
         position: index + 1,
-        content: step.content,
       }))
-      .filter((row) => row.content.trim().length > 0);
+      .filter((row) => row.content.length > 0);
 
-    if (stepRows.length > 0) {
-      const { error: stepsError } = await service
-        .from("work_steps")
-        .insert(stepRows);
-      if (stepsError) {
-        throw new Error(`Không lưu được bước giải: ${stepsError.message}`);
+    for (let i = 0; i < targetSteps.length; i += 1) {
+      const target = targetSteps[i];
+      const current = existing[i];
+      if (current) {
+        if (current.content !== target.content || current.position !== target.position) {
+          await service
+            .from("work_steps")
+            .update({ content: target.content, position: target.position })
+            .eq("id", current.id);
+        }
+      } else {
+        const { error: stepError } = await service.from("work_steps").insert({
+          attempt_id: attemptId,
+          position: target.position,
+          content: target.content,
+        });
+        if (stepError) {
+          throw new Error(`Không lưu được bước giải: ${stepError.message}`);
+        }
       }
+    }
+
+    // Xóa các bước bị học sinh loại bỏ (phản hồi của chúng bị xóa theo).
+    if (existing.length > targetSteps.length) {
+      const staleIds = existing.slice(targetSteps.length).map((step) => step.id);
+      await service.from("work_steps").delete().in("id", staleIds);
     }
   }
 

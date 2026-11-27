@@ -283,7 +283,7 @@ export async function getStudentReport(
     submittedAt: submission.submitted_at,
     questions: (submission.question_attempts ?? [])
       .map((attempt: AnyRow) => ({
-        content: attempt.question?.content ?? "",
+        content: attempt.questions?.content ?? "",
         finalAnswer: attempt.final_answer ?? "",
         status: attempt.status,
         steps: (attempt.work_steps ?? [])
