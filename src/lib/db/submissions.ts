@@ -33,6 +33,9 @@ export interface StudentAssignmentView {
   dueAt: string | null;
   maxScore: number;
   status: "published" | "closed";
+  /** Cấu hình gợi ý (chỉ hiển thị quyền — máy chủ vẫn là người quyết định). */
+  hintsEnabled: boolean;
+  maxHintLevel: number;
   submissionStatus: "not_started" | "in_progress" | "submitted" | "graded";
   submittedAt: string | null;
   questions: StudentQuestionView[];
@@ -101,7 +104,7 @@ export async function getAssignmentForStudent(
   const { data, error } = await service
     .from("assignments")
     .select(
-      "id, name, description, topic, due_at, max_score, status, class_id, questions(id, position, content, type, max_score)",
+      "id, name, description, topic, due_at, max_score, status, class_id, hints_enabled, max_hint_level, questions(id, position, content, type, max_score)",
     )
     .eq("id", assignmentId)
     .eq("class_id", student.classId)
@@ -160,6 +163,8 @@ export async function getAssignmentForStudent(
     dueAt: data.due_at,
     maxScore: data.max_score,
     status: data.status as "published" | "closed",
+    hintsEnabled: data.hints_enabled,
+    maxHintLevel: data.max_hint_level,
     submissionStatus: (submission?.status ?? "not_started") as
       | "not_started"
       | "in_progress"

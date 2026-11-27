@@ -188,3 +188,24 @@ export const saveProgressSchema = z.object({
     .array(questionProgressSchema)
     .max(50, "Tối đa 50 câu hỏi mỗi bài"),
 });
+
+/** Yêu cầu AI phân tích một bước giải. */
+export const analyzeStepRequestSchema = z.object({
+  questionId: z.string().uuid("Câu hỏi không hợp lệ"),
+  steps: z.array(workStepInputSchema).min(1, "Cần ít nhất một bước").max(50),
+  stepIndex: z
+    .number({ message: "Vị trí bước không hợp lệ" })
+    .int()
+    .min(0)
+    .max(49),
+});
+
+/** Yêu cầu gợi ý. */
+export const hintRequestSchema = z.object({
+  questionId: z.string().uuid("Câu hỏi không hợp lệ"),
+  level: z
+    .number({ message: "Cấp gợi ý không hợp lệ" })
+    .int()
+    .min(1, "Cấp gợi ý từ 1 đến 4")
+    .max(4, "Cấp gợi ý từ 1 đến 4"),
+});

@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import TutorPanel from "@/components/tutor/TutorPanel";
+import TutorPanel, {
+  type TutorFeedbackView,
+} from "@/components/tutor/TutorPanel";
 import { createLocalId } from "@/lib/localId";
 import type { StudentAssignmentView } from "@/lib/db/submissions";
 
@@ -81,6 +83,14 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<TutorFeedbackView | null>(null);
+  const [aiUsed, setAiUsed] = useState(false);
+  const [tutorLoading, setTutorLoading] = useState(false);
+  const [tutorError, setTutorError] = useState<string | null>(null);
+  const [hintResponse, setHintResponse] = useState<{
+    level: number;
+    content: string;
+  } | null>(null);
 
   const question = assignment.questions[activeQuestion];
   const questionState = states[question.id];
@@ -111,6 +121,74 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
     updateState(question.id, {
       steps: questionState.steps.filter((step) => step.id !== stepId),
     });
+  };
+
+  /** Gửi một bước giải để gia sư AI phân tích. */
+  const analyzeStep = async (displayIndex: number) => {
+    setTutorError(null);
+    setHintResponse(null);
+
+    const filled = questionState.steps
+      .map((step, index) => ({ content: step.content.trim(), index }))
+      .filter((step) => step.content.length > 0);
+    const position = filled.findIndex((step) => step.index === displayIndex);
+
+    if (position === -1) {
+      setTutorError("Em cần nhập nội dung bước này trước khi gửi nhé.");
+      setActivePanel("tutor");
+      return;
+    }
+
+    setTutorLoading(true);
+    setActivePanel("tutor");
+    try {
+      const response = await fetch(
+        `/api/student/tutor/analyze/${assignment.id}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            questionId: question.id,
+            steps: filled.map((step) => ({ content: step.content })),
+            stepIndex: position,
+          }),
+        },
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        setTutorError(data?.error?.message ?? "Gia sư đang bận, em thử lại nhé.");
+        return;
+      }
+      setFeedback(data.feedback);
+      setAiUsed(Boolean(data.aiUsed));
+    } finally {
+      setTutorLoading(false);
+    }
+  };
+
+  /** Xin gợi ý cấp N từ gia sư. */
+  const requestHint = async (level: number) => {
+    setTutorError(null);
+    setTutorLoading(true);
+    setActivePanel("tutor");
+    try {
+      const response = await fetch(
+        `/api/student/tutor/hint/${assignment.id}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ questionId: question.id, level }),
+        },
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        setTutorError(data?.error?.message ?? "Không lấy được gợi ý, em thử lại nhé.");
+        return;
+      }
+      setHintResponse(data.hint);
+    } finally {
+      setTutorLoading(false);
+    }
   };
 
   const saveProgress = async () => {
@@ -334,14 +412,16 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
                   readOnly={readOnly}
                   className="resize-y rounded-2xl border border-blue-200 bg-white px-4 py-3 text-base text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:outline-none read-only:bg-blue-50/40"
                 />
-                <button
-                  type="button"
-                  disabled
-                  title="Sẽ kích hoạt từ Giai đoạn 5"
-                  className="cursor-not-allowed self-start rounded-2xl bg-blue-200 px-4 py-2 text-xs font-semibold text-blue-400"
-                >
-                  Gửi bước để nhận xét (Giai đoạn 5)
-                </button>
+                {!readOnly ? (
+                  <button
+                    type="button"
+                    onClick={() => analyzeStep(index)}
+                    disabled={tutorLoading}
+                    className="self-start rounded-2xl border border-blue-200 bg-white px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                  >
+                    {tutorLoading ? "Đang gửi…" : "Gửi bước để nhận xét"}
+                  </button>
+                ) : null}
               </li>
             ))}
           </ol>
@@ -402,7 +482,25 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
 
         {/* ===== KHU VỰC C – GIA SƯ AI ===== */}
         <div className={activePanel === "tutor" ? "block" : "hidden lg:block"}>
-          <TutorPanel />
+          <TutorPanel
+            feedback={feedback}
+            aiUsed={aiUsed}
+            loading={tutorLoading}
+            error={tutorError}
+            hintsEnabled={assignment.hintsEnabled}
+            maxHintLevel={assignment.maxHintLevel}
+            readOnly={readOnly}
+            onAnalyzeLatestStep={() => {
+              const lastIndex = questionState.steps.reduce(
+                (last, step, index) =>
+                  step.content.trim().length > 0 ? index : last,
+                -1,
+              );
+              analyzeStep(lastIndex === -1 ? 0 : lastIndex);
+            }}
+            onRequestHint={requestHint}
+            hintResponse={hintResponse}
+          />
         </div>
       </div>
     </div>

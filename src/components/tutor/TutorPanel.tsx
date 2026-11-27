@@ -1,19 +1,85 @@
 "use client";
 
 import StageNotice from "@/components/ui/StageNotice";
-import { HINT_LEVELS, STEP_STATUS_LABELS } from "@/types/domain";
+import {
+  HINT_LEVELS,
+  STEP_STATUS_LABELS,
+  type StepStatus,
+} from "@/types/domain";
+
+/** Phản hồi gia sư hiển thị cho học sinh. */
+export interface TutorFeedbackView {
+  stepStatus: StepStatus;
+  errorKind: string | null;
+  comment: string;
+  errorLocation: string | null;
+  explanation: string | null;
+  guidingQuestion: string | null;
+  nextHint: string | null;
+  verificationStatus: "verified" | "partial" | "unverified";
+}
+
+/** Nhãn loại lỗi tiếng Việt. */
+const ERROR_KIND_LABELS: Record<string, string> = {
+  CONCEPT_ERROR: "Sai kiến thức",
+  FORMULA_ERROR: "Sai công thức",
+  METHOD_ERROR: "Sai phương pháp",
+  ALGEBRA_ERROR: "Sai biến đổi đại số",
+  CALCULATION_ERROR: "Sai tính toán",
+  CONDITION_ERROR: "Sai/thiếu điều kiện",
+  PRESENTATION_ERROR: "Sai trình bày",
+  INCOMPLETE: "Bài làm chưa hoàn chỉnh",
+};
+
+const STATUS_STYLES: Record<StepStatus, string> = {
+  CORRECT: "border-green-200 bg-green-50 text-green-800",
+  PARTIALLY_CORRECT: "border-amber-200 bg-amber-50 text-amber-800",
+  INCORRECT: "border-red-200 bg-red-50 text-red-800",
+  NEEDS_CLARIFICATION: "border-blue-200 bg-blue-50 text-blue-800",
+  NOT_VERIFIED: "border-blue-100 bg-blue-50/60 text-blue-700",
+};
+
+interface TutorPanelProps {
+  /** Phản hồi gần nhất cho bước vừa gửi. */
+  feedback: TutorFeedbackView | null;
+  /** true nếu phản hồi do AI tạo (false = từ kiểm chứng toán học). */
+  aiUsed: boolean;
+  /** Đang chờ AI phản hồi. */
+  loading: boolean;
+  /** Thông báo lỗi từ thao tác gia sư. */
+  error: string | null;
+  /** Gợi ý giáo viên cho phép dùng. */
+  hintsEnabled: boolean;
+  maxHintLevel: number;
+  /** Bài đã nộp — ẩn các thao tác. */
+  readOnly: boolean;
+  /** Gửi bước để AI phân tích (bước cuối cùng). */
+  onAnalyzeLatestStep: () => void;
+  /** Xin gợi ý cấp N. */
+  onRequestHint: (level: number) => void;
+  /** Nội dung gợi ý vừa nhận (nếu có). */
+  hintResponse: { level: number; content: string } | null;
+}
 
 /**
- * Khu vực C – Gia sư AI (giao diện Giai đoạn 1).
+ * Khu vực C – Gia sư AI (Phần VI.3 / VII – đặc tả).
  *
- * Bố cục phản hồi theo đặc tả Phần VII: trạng thái bước giải,
- * nhận xét, vị trí lỗi, loại lỗi, giải thích, câu hỏi dẫn dắt,
- * gợi ý tiếp theo, trạng thái kiểm chứng — và bốn nút gợi ý bốn cấp.
- *
- * Chờ Giai đoạn 5: kết nối AI phân tích bước giải thật.
- * Các nút gợi ý bị vô hiệu hóa rõ ràng — không phải nút giả.
+ * Hiển thị: trạng thái bước giải, nhận xét, vị trí lỗi, loại lỗi,
+ * giải thích, câu hỏi dẫn dắt, gợi ý tiếp theo, trạng thái kiểm chứng
+ * — và bốn nút gợi ý bốn cấp (tôn trọng quyền do giáo viên thiết lập).
  */
-export default function TutorPanel() {
+export default function TutorPanel({
+  feedback,
+  aiUsed,
+  loading,
+  error,
+  hintsEnabled,
+  maxHintLevel,
+  readOnly,
+  onAnalyzeLatestStep,
+  onRequestHint,
+  hintResponse,
+}: TutorPanelProps) {
   return (
     <section
       aria-label="Gia sư AI"
@@ -21,62 +87,145 @@ export default function TutorPanel() {
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-blue-950">Gia sư AI</h2>
-        <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
-          {STEP_STATUS_LABELS.NOT_VERIFIED}
+        <span
+          className={`rounded-full border px-2.5 py-1 text-xs font-medium ${
+            feedback
+              ? STATUS_STYLES[feedback.stepStatus]
+              : "border-blue-200 bg-blue-50 text-blue-700"
+          }`}
+        >
+          {feedback
+            ? STEP_STATUS_LABELS[feedback.stepStatus]
+            : STEP_STATUS_LABELS.NOT_VERIFIED}
         </span>
       </div>
 
-      <StageNotice>
-        Gia sư AI thật sự (nhận xét từng bước, phát hiện lỗi sai, giải thích
-        nguyên nhân) sẽ hoạt động từ <strong>Giai đoạn 5</strong>.
-      </StageNotice>
-
-      <div className="flex flex-col gap-3">
-        <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
-          <p className="text-xs font-medium text-blue-600">Nhận xét bước vừa làm</p>
-          <p className="mt-1 text-sm text-blue-800">
-            Chưa có nhận xét — hãy gửi một bước giải khi gia sư AI được kết nối.
-          </p>
+      {loading ? (
+        <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3 text-sm text-blue-700">
+          Gia sư đang đọc bước của em…
         </div>
+      ) : null}
 
-        <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
-          <p className="text-xs font-medium text-blue-600">Phát hiện lỗi</p>
-          <p className="mt-1 text-sm text-blue-800">
-            Chưa phát hiện lỗi nào. Khi hoạt động, gia sư sẽ chỉ ra vị trí lỗi
-            cụ thể và phân loại lỗi (sai kiến thức, sai công thức, sai tính
-            toán…).
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
-          <p className="text-xs font-medium text-blue-600">Câu hỏi dẫn dắt</p>
-          <p className="mt-1 text-sm text-blue-800">
-            Gia sư sẽ đặt câu hỏi gợi mở thay vì đưa đáp án.
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-blue-900">Yêu cầu gợi ý</p>
-        {HINT_LEVELS.map((hint) => (
-          <button
-            key={hint.level}
-            type="button"
-            disabled
-            title="Sẽ kích hoạt từ Giai đoạn 5"
-            className="cursor-not-allowed rounded-2xl border border-blue-100 bg-blue-50/60 px-4 py-2.5 text-left text-sm font-medium text-blue-400"
-          >
-            {hint.label}
-            <span className="block text-xs font-normal">
-              {hint.description} (Giai đoạn 5)
-            </span>
-          </button>
-        ))}
-        <p className="text-xs text-blue-500">
-          Giáo viên thiết lập mức gợi ý tối đa cho từng bài tập — học sinh không
-          được vượt quá mức đó.
+      {error ? (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
         </p>
-      </div>
+      ) : null}
+
+      {!feedback && !loading ? (
+        <StageNotice>
+          Gia sư sẽ nhận xét khi em bấm <strong>Gửi bước để nhận xét</strong>{" "}
+          ở khu vực Bài làm. AI chỉ hướng dẫn — không làm thay em.
+        </StageNotice>
+      ) : null}
+
+      {feedback ? (
+        <div className="flex flex-col gap-3">
+          <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
+            <p className="text-xs font-medium text-blue-600">Nhận xét</p>
+            <p className="mt-1 text-sm text-blue-900">{feedback.comment}</p>
+            {!aiUsed ? (
+              <p className="mt-1 text-[11px] text-blue-400">
+                Phản hồi từ kiểm chứng toán học (AI chưa được kết nối).
+              </p>
+            ) : null}
+          </div>
+
+          {feedback.errorKind ? (
+            <div className="rounded-2xl border border-red-100 bg-red-50/50 px-4 py-3">
+              <p className="text-xs font-medium text-red-700">
+                Loại lỗi: {ERROR_KIND_LABELS[feedback.errorKind] ?? feedback.errorKind}
+              </p>
+              {feedback.errorLocation ? (
+                <p className="mt-1 text-sm text-red-900">
+                  Vị trí: {feedback.errorLocation}
+                </p>
+              ) : null}
+              {feedback.explanation ? (
+                <p className="mt-1 text-sm text-red-900">{feedback.explanation}</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {feedback.guidingQuestion ? (
+            <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
+              <p className="text-xs font-medium text-blue-600">Câu hỏi dẫn dắt</p>
+              <p className="mt-1 text-sm text-blue-900">
+                {feedback.guidingQuestion}
+              </p>
+            </div>
+          ) : null}
+
+          {feedback.nextHint ? (
+            <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
+              <p className="text-xs font-medium text-blue-600">Gợi ý tiếp theo</p>
+              <p className="mt-1 text-sm text-blue-900">{feedback.nextHint}</p>
+            </div>
+          ) : null}
+
+          <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-2.5 text-xs text-blue-600">
+            Trạng thái kiểm chứng:{" "}
+            <strong>
+              {feedback.verificationStatus === "verified"
+                ? "Đã kiểm chứng"
+                : feedback.verificationStatus === "partial"
+                  ? "Kiểm chứng một phần"
+                  : "Chưa kiểm chứng"}
+            </strong>
+          </div>
+        </div>
+      ) : null}
+
+      {/* ===== Yêu cầu phân tích / gợi ý ===== */}
+      {!readOnly ? (
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={onAnalyzeLatestStep}
+            disabled={loading}
+            className="rounded-2xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {loading ? "Đang phân tích…" : "Gửi bước để nhận xét"}
+          </button>
+
+          <p className="mt-1 text-sm font-medium text-blue-900">Yêu cầu gợi ý</p>
+          {HINT_LEVELS.map((hint) => {
+            const allowed = hintsEnabled && hint.level <= maxHintLevel;
+            return (
+              <button
+                key={hint.level}
+                type="button"
+                disabled={!allowed || loading}
+                onClick={() => onRequestHint(hint.level)}
+                title={
+                  allowed
+                    ? hint.description
+                    : "Giáo viên chưa cho phép cấp gợi ý này"
+                }
+                className={`rounded-2xl border px-4 py-2.5 text-left text-sm font-medium transition-colors ${
+                  allowed
+                    ? "border-blue-200 bg-white text-blue-700 hover:bg-blue-50"
+                    : "cursor-not-allowed border-blue-100 bg-blue-50/60 text-blue-300"
+                }`}
+              >
+                {hint.label}
+                <span className="block text-xs font-normal">
+                  {allowed ? hint.description : "Chưa được phép"}
+                </span>
+              </button>
+            );
+          })}
+
+          {hintResponse ? (
+            <div className="rounded-2xl border border-green-200 bg-green-50 px-4 py-3">
+              <p className="text-xs font-medium text-green-700">
+                Gợi ý cấp {hintResponse.level}
+              </p>
+              <p className="mt-1 text-sm text-green-900">{hintResponse.content}</p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

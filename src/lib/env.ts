@@ -23,6 +23,15 @@ const envSchema = z.object({
 
 export type AppEnv = z.infer<typeof envSchema>;
 
+/**
+ * Khóa API OpenAI (tùy chọn — Giai đoạn 5).
+ * Để trống nếu chưa có: hệ thống dùng phản hồi dự phòng từ
+ * MathVerificationService, không tốn phí.
+ */
+export function getOpenAIKey(): string | undefined {
+  return process.env.OPENAI_API_KEY || undefined;
+}
+
 let cached: AppEnv | null = null;
 
 /**
