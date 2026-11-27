@@ -233,7 +233,8 @@ class Parser {
     let base = this.parseAtom();
     if (this.peek()?.type === "op" && this.peek()!.value === "^") {
       this.pos += 1;
-      const exp = this.parseAtom();
+      // parseFactor để cho phép lũy thừa âm (ví dụ 2^-2).
+      const exp = this.parseFactor();
       base = { kind: "pow", base, exp };
     }
     return base;
