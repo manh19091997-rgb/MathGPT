@@ -143,7 +143,7 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
     setActivePanel("tutor");
     try {
       const response = await fetch(
-        `/api/student/tutor/analyze/${assignment.id}`,
+        `/api/student/tutor/${assignment.id}/analyze`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -173,7 +173,7 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
     setActivePanel("tutor");
     try {
       const response = await fetch(
-        `/api/student/tutor/hint/${assignment.id}`,
+        `/api/student/tutor/${assignment.id}/hint`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },

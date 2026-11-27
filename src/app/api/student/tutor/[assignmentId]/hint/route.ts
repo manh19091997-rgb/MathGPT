@@ -41,11 +41,20 @@ export async function POST(
     );
   }
 
-  const result = await requestHint(student, {
-    assignmentId,
-    questionId: parsed.data.questionId,
-    level: parsed.data.level,
-  });
+  let result;
+  try {
+    result = await requestHint(student, {
+      assignmentId,
+      questionId: parsed.data.questionId,
+      level: parsed.data.level,
+    });
+  } catch {
+    return jsonError(
+      500,
+      "server_error",
+      "Gia sư gặp trục trặc, em thử lại sau nhé.",
+    );
+  }
 
   if (!result.ok) {
     const messages: Record<string, string> = {

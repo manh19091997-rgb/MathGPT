@@ -43,12 +43,21 @@ export async function POST(
     );
   }
 
-  const result = await analyzeStudentStep(student, {
-    assignmentId,
-    questionId: parsed.data.questionId,
-    steps: parsed.data.steps.map((step) => ({ content: step.content })),
-    stepIndex: parsed.data.stepIndex,
-  });
+  let result;
+  try {
+    result = await analyzeStudentStep(student, {
+      assignmentId,
+      questionId: parsed.data.questionId,
+      steps: parsed.data.steps.map((step) => ({ content: step.content })),
+      stepIndex: parsed.data.stepIndex,
+    });
+  } catch {
+    return jsonError(
+      500,
+      "server_error",
+      "Gia sư gặp trục trặc, em thử lại sau nhé.",
+    );
+  }
 
   if (!result.ok) {
     const messages: Record<string, string> = {
