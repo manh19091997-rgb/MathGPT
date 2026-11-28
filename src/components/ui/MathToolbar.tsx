@@ -1,0 +1,110 @@
+"use client";
+
+import MathText from "@/components/ui/MathText";
+
+interface MathToolbarProps {
+  /** Hàm trả về ô nhập liệu để chèn công thức vào. */
+  getTarget: () => HTMLTextAreaElement | HTMLInputElement | null;
+  /** Nội dung hiện tại của ô — dùng để xem trước. */
+  previewText: string;
+  /** Nhãn (tùy chọn). */
+  label?: string;
+}
+
+/** Các nút công thức thường dùng. */
+const SYMBOLS: ReadonlyArray<{ label: string; insert: string; title: string }> = [
+  { label: "a/b", insert: "\\frac{}{}", title: "Phân số" },
+  { label: "√", insert: "\\sqrt{}", title: "Căn bậc hai" },
+  { label: "x²", insert: "^{2}", title: "Lũy thừa bậc hai" },
+  { label: "xⁿ", insert: "^{}", title: "Lũy thừa bậc n" },
+  {
+    label: "{ …",
+    insert: "\\begin{cases} \\\\ \\end{cases}",
+    title: "Hệ phương trình",
+  },
+  { label: "±", insert: "\\pm", title: "Dấu cộng trừ" },
+  { label: "×", insert: "\\times", title: "Phép nhân" },
+  { label: "÷", insert: "\\div", title: "Phép chia" },
+  { label: "≤", insert: "\\leq", title: "Nhỏ hơn hoặc bằng" },
+  { label: "≥", insert: "\\geq", title: "Lớn hơn hoặc bằng" },
+  { label: "≠", insert: "\\neq", title: "Khác" },
+  { label: "≈", insert: "\\approx", title: "Gần bằng" },
+  { label: "π", insert: "\\pi", title: "Số pi" },
+  { label: "°", insert: "^{\\circ}", title: "Độ" },
+  { label: "∠", insert: "\\angle", title: "Góc" },
+  { label: "△", insert: "\\triangle", title: "Tam giác" },
+  { label: "→", insert: "\\rightarrow", title: "Mũi tên" },
+  { label: "∞", insert: "\\infty", title: "Vô cực" },
+];
+
+/**
+ * Bảng gõ công thức toán học: bấm để chèn ký hiệu LaTeX vào ô nhập
+ * tại vị trí con trỏ, kèm ô xem trước hiển thị thật.
+ *
+ * Mẹo: viết công thức giữa hai dấu $...$ — bảng này giúp chèn nhanh
+ * các ký hiệu khó gõ.
+ */
+export default function MathToolbar({
+  getTarget,
+  previewText,
+  label = "Gõ công thức",
+}: MathToolbarProps) {
+  const insert = (snippet: string) => {
+    const field = getTarget();
+    if (!field) return;
+
+    const value = field.value;
+    const start = field.selectionStart ?? value.length;
+    const end = field.selectionEnd ?? value.length;
+    const next = value.slice(0, start) + snippet + value.slice(end);
+
+    // Cập nhật giá trị theo cách React nhận biết được.
+    const proto =
+      field instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement
+        : HTMLInputElement;
+    Object.getOwnPropertyDescriptor(proto.prototype, "value")!.set!.call(
+      field,
+      next,
+    );
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+
+    // Đặt con trỏ vào giữa cặp ngoặc {} đầu tiên (nếu có).
+    const braceIndex = snippet.indexOf("{}");
+    const cursor = braceIndex >= 0 ? start + braceIndex + 1 : start + snippet.length;
+    field.focus();
+    field.setSelectionRange(cursor, cursor);
+  };
+
+  return (
+    <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-xs font-medium text-blue-600">{label}:</span>
+        {SYMBOLS.map((symbol) => (
+          <button
+            key={symbol.label}
+            type="button"
+            title={symbol.title}
+            onClick={() => insert(symbol.insert)}
+            className="min-w-9 rounded-lg border border-blue-200 bg-white px-2 py-1 text-sm font-medium text-blue-800 hover:border-blue-400 hover:bg-blue-50"
+          >
+            {symbol.label}
+          </button>
+        ))}
+      </div>
+      {previewText.trim().length > 0 ? (
+        <div className="mt-2 rounded-xl border border-blue-100 bg-white px-3 py-2">
+          <p className="text-[11px] font-medium text-blue-500">Xem trước:</p>
+          <div className="mt-1 text-sm text-blue-950">
+            <MathText text={previewText} />
+          </div>
+        </div>
+      ) : (
+        <p className="mt-2 text-[11px] text-blue-500">
+          💡 Bấm nút để chèn công thức tại vị trí con trỏ — hoặc tự gõ giữa
+          hai dấu $...$
+        </p>
+      )}
+    </div>
+  );
+}

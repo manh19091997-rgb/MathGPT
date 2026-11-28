@@ -83,6 +83,7 @@ export async function POST(
     maxHintLevel: effectiveLevel,
     history: (parsed.data.history ?? []) as TutorChatMessage[],
     message: parsed.data.message,
+    referenceMaterials: tutorContext.referenceMaterials,
   });
 
   // Ghi lại cuộc hội thoại cho giáo viên xem (lưu trữ tốt nhất có thể).

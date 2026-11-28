@@ -23,6 +23,8 @@ export interface TutorQuestionContext {
   showSolutionAfterSubmit: boolean;
   answerOpenAt: string | null;
   submitted: boolean;
+  /** Tài liệu tham khảo của giáo viên (AI căn cứ khi hướng dẫn). */
+  referenceMaterials: Array<{ filename: string; text: string }>;
 }
 
 /**
@@ -39,7 +41,7 @@ export async function getTutorContext(
   const { data: assignment } = await service
     .from("assignments")
     .select(
-      "id, class_id, ai_enabled, hints_enabled, max_hint_level, show_solution_after_submit, answer_open_at, questions!inner(id, content, expected_answer, reference_solution, question_rubrics(grading_guide, common_mistakes), question_hints(level, content))",
+      "id, class_id, ai_enabled, hints_enabled, max_hint_level, show_solution_after_submit, answer_open_at, reference_materials, questions!inner(id, content, expected_answer, reference_solution, question_rubrics(grading_guide, common_mistakes), question_hints(level, content))",
     )
     .eq("id", assignmentId)
     .eq("class_id", student.classId)
@@ -84,6 +86,10 @@ export async function getTutorContext(
     showSolutionAfterSubmit: assignment.show_solution_after_submit,
     answerOpenAt: assignment.answer_open_at,
     submitted: submission?.status === "submitted" || submission?.status === "graded",
+    referenceMaterials: (assignment.reference_materials ?? []) as Array<{
+      filename: string;
+      text: string;
+    }>,
   };
 }
 

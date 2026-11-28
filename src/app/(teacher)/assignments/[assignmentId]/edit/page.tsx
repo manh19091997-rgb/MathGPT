@@ -107,6 +107,7 @@ async function EditView({
           support,
           questions,
           className: detail.className,
+          referenceMaterials: detail.reference_materials ?? [],
         }}
       />
     </div>

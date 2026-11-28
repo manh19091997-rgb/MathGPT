@@ -136,6 +136,7 @@ export async function getAssignmentDetailForTeacher(
     max_attempts: row.max_attempts,
     allow_edit_after_feedback: row.allow_edit_after_feedback,
     answer_open_at: row.answer_open_at,
+    reference_materials: row.reference_materials ?? [],
     created_at: row.created_at,
     updated_at: row.updated_at,
     className: row.classes?.name ?? "",
@@ -159,6 +160,8 @@ export interface CreateAssignmentInput {
   maxAttempts: number;
   allowEditAfterFeedback: boolean;
   answerOpenAt?: string | null;
+  /** Tài liệu tham khảo để AI "tự học" trước khi hướng dẫn. */
+  referenceMaterials?: Array<{ filename: string; text: string }>;
   questions: Array<{
     content: string;
     type: "tu_luan" | "trac_nghiem" | "dien_dau";
@@ -217,6 +220,7 @@ export async function createAssignmentForTeacher(
       max_attempts: input.maxAttempts,
       allow_edit_after_feedback: input.allowEditAfterFeedback,
       answer_open_at: input.answerOpenAt ?? null,
+      reference_materials: input.referenceMaterials ?? [],
     })
     .select("*")
     .single();
@@ -389,6 +393,7 @@ export async function duplicateAssignmentForTeacher(
     maxAttempts: detail.max_attempts,
     allowEditAfterFeedback: detail.allow_edit_after_feedback,
     answerOpenAt: detail.answer_open_at,
+    referenceMaterials: detail.reference_materials ?? [],
     questions: detail.questions.map((question) => ({
       content: question.content,
       type: question.type,
@@ -420,6 +425,7 @@ export interface EditAssignmentInput {
   maxAttempts: number;
   allowEditAfterFeedback: boolean;
   answerOpenAt?: string | null;
+  referenceMaterials?: Array<{ filename: string; text: string }>;
   questions: Array<CreateAssignmentInput["questions"][number] & { id?: string }>;
 }
 
@@ -491,6 +497,7 @@ export async function updateAssignmentContentForTeacher(
       max_attempts: input.maxAttempts,
       allow_edit_after_feedback: input.allowEditAfterFeedback,
       answer_open_at: input.answerOpenAt ?? null,
+      reference_materials: input.referenceMaterials ?? [],
       updated_at: new Date().toISOString(),
     })
     .eq("id", assignmentId);

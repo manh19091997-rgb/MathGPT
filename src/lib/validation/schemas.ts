@@ -100,6 +100,18 @@ const hintsSchema = z.object({
   4: z.string().trim().max(4000).optional(),
 });
 
+/** Tài liệu tham khảo để AI "tự học" (giáo viên tải lên). */
+export const referenceMaterialSchema = z.object({
+  filename: z.string().trim().min(1).max(200),
+  text: z.string().max(20000),
+});
+
+/** Danh sách tài liệu tham khảo (tối đa 10 tài liệu). */
+const referenceMaterialsSchema = z
+  .array(referenceMaterialSchema)
+  .max(10, "Tối đa 10 tài liệu tham khảo")
+  .optional();
+
 /** Một câu hỏi trong bài tập. */
 export const questionDraftSchema = z.object({
   content: z
@@ -161,6 +173,7 @@ export const createAssignmentSchema = z.object({
   maxAttempts: z.number().int().min(1).max(20),
   allowEditAfterFeedback: z.boolean(),
   answerOpenAt: z.string().datetime({ offset: true }).nullable().optional(),
+  referenceMaterials: referenceMaterialsSchema,
   questions: z
     .array(questionDraftSchema)
     .min(1, "Bài tập cần ít nhất một câu hỏi")
@@ -203,6 +216,7 @@ export const editAssignmentSchema = z.object({
   maxAttempts: z.number().int().min(1).max(20),
   allowEditAfterFeedback: z.boolean(),
   answerOpenAt: z.string().datetime({ offset: true }).nullable().optional(),
+  referenceMaterials: referenceMaterialsSchema,
   questions: z
     .array(questionDraftSchema.extend({ id: z.string().uuid().optional() }))
     .min(1, "Bài tập cần ít nhất một câu hỏi")

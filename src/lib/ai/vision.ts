@@ -226,6 +226,41 @@ export async function readProblemFromText(
 }
 
 /**
+ * Trích xuất văn bản thuần từ ảnh (OCR) — dùng cho tài liệu
+ * tham khảo mà giáo viên tải lên (sách, giáo án, bảng...).
+ */
+export async function extractTextFromImage(
+  image: Buffer,
+  mimeType: string,
+): Promise<string> {
+  const result = await chatJSON(
+    [
+      {
+        role: "system",
+        content:
+          "Bạn là trợ lý trích xuất văn bản. Hãy đọc ảnh và ghi lại TOÀN BỘ nội dung văn bản (kể cả công thức — ghi dưới dạng LaTeX trong cặp $...$). " +
+          "Giữ nguyên bố cục, đánh số mục nếu có. Trả về JSON đúng cấu trúc.",
+      },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Hãy trích xuất toàn bộ văn bản trong ảnh này." },
+          { type: "image_url", image_url: { url: imageDataUrl(image, mimeType) } },
+        ],
+      },
+    ],
+    z.object({ text: z.string() }),
+    {
+      type: "object",
+      properties: { text: { type: "string" } },
+      required: ["text"],
+      additionalProperties: false,
+    },
+  );
+  return result.text;
+}
+
+/**
  * Đọc ảnh lời giải có sẵn (viết tay/đánh máy) → chuẩn hóa thành
  * lời giải tham khảo để hướng dẫn học sinh.
  */

@@ -105,6 +105,7 @@ export async function analyzeStudentStep(
         currentStep,
         verification,
         maxHintLevel: Math.min(context.maxHintLevel, 3), // phân tích bước không cấp lời giải
+        referenceMaterials: context.referenceMaterials,
       });
       aiUsed = true;
     } catch {

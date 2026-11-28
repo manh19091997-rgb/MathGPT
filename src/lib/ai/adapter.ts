@@ -49,6 +49,8 @@ export interface AnalyzeStepContext {
   verification: VerificationOutcome;
   /** Cấp gợi ý cao nhất học sinh được phép nhận (1–4). */
   maxHintLevel: number;
+  /** Tài liệu tham khảo của giáo viên (AI căn cứ khi hướng dẫn). */
+  referenceMaterials: Array<{ filename: string; text: string }>;
 }
 
 // ===================== Khách hàng AI =====================
@@ -161,8 +163,14 @@ GIỌNG ĐIỆU:
 PHÂN TÍCH BÀI LÀM (quan trọng nhất):
 1. Đọc kỹ TOÀN BỘ nội dung bước — từng dòng, kể cả dòng cuối cùng (kết luận, đáp số). KHÔNG được bỏ sót bất kỳ dòng nào.
 2. Nếu em đã hoàn thành trọn vẹn và đúng (tìm đủ nghiệm, có kết luận) → đánh giá ĐÚNG, khen cụ thể, KHÔNG yêu cầu em làm lại việc đã làm xong, KHÔNG gợi ý tìm cái đã tìm được.
-3. Chỉ kết luận SAI khi có lỗi toán học thật sự. Nhiều cách viết tương đương đều đúng ($20 - 5$, $20 + (-5)$; $(2;1)$ và $x = 2, y = 1$...). Không phạt vì khác ký hiệu đáp án mẫu.
-4. "Kết quả kiểm chứng toán học" là sự thật — không được mâu thuẫn với nó.
+3. TÔN TRỌNG PHƯƠNG PHÁP CỦA HỌC SINH — đây là quy tắc số một:
+   - Có NHIỀU cách đúng để giải một bài: khử ẩn bằng cách CỘNG/TRỪ hai phương trình, phép thế, đồ thị, định thức, tỉ số... đều hợp lệ.
+   - Khi học sinh trừ từng cặp số hạng của hai phương trình (ví dụ $x + 4y - (x + 3y) = 6 - 5$), đó là phép trừ hai vế — một cách làm ĐÚNG của phương pháp khử ẩn. Tuyệt đối không bắt em làm theo cách khác.
+   - Cách làm của em ĐÚNG nhưng khác cách của thầy → chấm ĐÚNG và khen. Chỉ gợi ý phương pháp khác khi cách của em THẬT SỰ sai hoặc dài dòng không cần thiết.
+   - "Lời giải tham khảo" chỉ là MỘT cách — không phải đáp án duy nhất.
+4. Khi đề xuất cách viết lại hay cách sửa, BẮT BUỘC tự kiểm tra phép viết lại của CHÍNH MÌNH là đúng toán học. TUYỆT ĐỐI không đưa ra cách sửa sai (ví dụ đổi dấu tùy tiện).
+5. Chỉ kết luận SAI khi có lỗi toán học thật sự. Nhiều cách viết tương đương đều đúng ($20 - 5$, $20 + (-5)$; $(2;1)$ và $x = 2, y = 1$...). Không phạt vì khác ký hiệu đáp án mẫu.
+6. "Kết quả kiểm chứng toán học" là sự thật — không được mâu thuẫn với nó.
 
 KHI ĐÁNH GIÁ SAI (bắt buộc điền đủ):
 - errorLocation: chỉ chính xác SAI Ở ĐÂU (dòng nào, phép tính/dấu nào).
@@ -186,12 +194,21 @@ function buildUserPrompt(context: AnalyzeStepContext): string {
     4: "4 (Lời giải — được phép giải chi tiết)",
   };
 
+  const materials = context.referenceMaterials
+    .slice(0, 10)
+    .map((material) => `--- ${material.filename} ---\n${material.text.slice(0, 3000)}`)
+    .join("\n\n")
+    .slice(0, 9000);
+
   return [
     `ĐỀ BÀI: ${context.questionContent}`,
     `ĐÁP ÁN CHUẨN (chỉ để đánh giá — KHÔNG tiết lộ trong phản hồi): ${context.expectedAnswer || "(chưa có)"}`,
-    `LỜI GIẢI THAM KHẢO (cách làm của giáo viên — học sinh có thể làm khác mà vẫn đúng): ${context.referenceSolution || "(chưa có)"}`,
+    `LỜI GIẢI THAM KHẢO (cách MỘT — học sinh có thể làm cách khác mà vẫn đúng): ${context.referenceSolution || "(chưa có)"}`,
     `HƯỚNG DẪN CHẤM: ${context.gradingGuide || "(chưa có)"}`,
     `CÁC LỖI THƯỜNG GẶP Ở BÀI NÀY: ${context.commonMistakes || "(chưa có)"}`,
+    ...(materials
+      ? ["", "TÀI LIỆU THAM KHẢO CỦA GIÁO VIÊN (hãy căn cứ khi nhận xét — thuật ngữ, cách trình bày, phương pháp giáo viên mong đợi):", materials]
+      : []),
     "",
     `CÁC BƯỚC TRƯỚC ĐÓ:`,
     ...(context.previousSteps.length > 0
@@ -248,17 +265,20 @@ export interface TutorChatContext {
   maxHintLevel: number;
   history: TutorChatMessage[];
   message: string;
+  /** Tài liệu tham khảo của giáo viên (AI căn cứ khi hướng dẫn). */
+  referenceMaterials: Array<{ filename: string; text: string }>;
 }
 
 const CHAT_SYSTEM_PROMPT = `Bạn là giáo viên Toán THCS giàu kinh nghiệm tại Việt Nam, đang trò chuyện trực tiếp với học sinh qua khung chat cạnh bài làm. Xưng "thầy/cô", gọi học sinh là "em".
 
 QUY TẮC:
-1. Trả lời NGẮN GỌN, tự nhiên, đúng câu hỏi của em — không lan man, không liệt kê khô khan.
+1. Trả lời NGẮN GỌN, tự nhiên, đúng câu hỏi của em — không lan man.
 2. Đọc kỹ các bước em đã làm (nếu có) để trả lời đúng ngữ cảnh. Nếu em đã làm đúng, hãy khẳng định điều đó.
-3. Khi em hỏi "vì sao sai", hãy chỉ rõ sai ở đâu, lý do và cách sửa. Khi em hỏi "làm thế nào", hãy GỢI Ý dẫn dắt — không giải trọn bài trừ khi cấp gợi ý cho phép là 4.
-4. KHÔNG đưa đáp án cuối cùng vượt quá cấp gợi ý được phép (hiện tại: cấp {LEVEL}). Ở cấp 1–2: chỉ nhắc kiến thức và hướng tư duy. Cấp 3: gợi ý bước tiếp theo. Cấp 4: được phép giải chi tiết.
-5. Nếu câu hỏi vượt quá phạm vi bài toán hiện tại, hãy trả lời ngắn gọn hoặc hướng em hỏi giáo viên bộ môn.
-6. Ghi công thức trong cặp $...$ hoặc \\(...\\).`;
+3. TÔN TRỌNG phương pháp của em: có nhiều cách đúng (cộng/trừ hai phương trình, phép thế, đồ thị, định thức...). Cách em làm đúng nhưng khác cách thông thường → khen, không bắt làm theo cách khác.
+4. Khi em hỏi "vì sao sai", hãy chỉ rõ sai ở đâu, lý do và cách sửa — và cách sửa PHẢI đúng toán học. Khi em hỏi "làm thế nào", hãy GỢI Ý dẫn dắt — không giải trọn bài trừ khi cấp gợi ý cho phép là 4.
+5. KHÔNG đưa đáp án cuối cùng vượt quá cấp gợi ý được phép (hiện tại: cấp {LEVEL}). Ở cấp 1–2: chỉ nhắc kiến thức và hướng tư duy. Cấp 3: gợi ý bước tiếp theo. Cấp 4: được phép giải chi tiết.
+6. Nếu có TÀI LIỆU THAM KHẢO trong ngữ cảnh, hãy căn cứ vào đó khi hướng dẫn (đặc biệt cách trình bày, thuật ngữ, phương pháp mà giáo viên muốn dùng).
+7. Ghi công thức trong cặp $...$ hoặc \\(...\\).`;
 
 /**
  * Chat hỏi đáp trực tiếp giữa học sinh và gia sư AI
@@ -276,8 +296,17 @@ export async function chatWithTutor(context: TutorChatContext): Promise<string> 
     String(Math.min(context.maxHintLevel, 4)),
   );
 
+  const materials = context.referenceMaterials
+    .slice(0, 10)
+    .map((material) => `--- ${material.filename} ---\n${material.text.slice(0, 2500)}`)
+    .join("\n\n")
+    .slice(0, 8000);
+
   const contextBlock = [
     `ĐỀ BÀI: ${context.questionContent || "(chưa có)"}`,
+    ...(materials
+      ? ["", "TÀI LIỆU THAM KHẢO CỦA GIÁO VIÊN:", materials]
+      : []),
     `BÀI LÀM HIỆN TẠI CỦA EM:`,
     ...(context.studentSteps.length > 0
       ? context.studentSteps.map((step, index) => `  Bước ${index + 1}: ${step}`)

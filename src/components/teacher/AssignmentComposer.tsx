@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import ImageField from "@/components/teacher/ImageField";
 import MathText from "@/components/ui/MathText";
+import MathToolbar from "@/components/ui/MathToolbar";
 import StageNotice from "@/components/ui/StageNotice";
 import { createLocalId } from "@/lib/localId";
 import {
@@ -82,6 +83,7 @@ interface AssignmentComposerProps {
     support: SupportConfig;
     questions: QuestionDraft[];
     className: string;
+    referenceMaterials?: Array<{ filename: string; text: string }>;
   };
 }
 
@@ -133,6 +135,52 @@ export default function AssignmentComposer({
     qid: string;
     text: string;
   } | null>(null);
+  const [materials, setMaterials] = useState<
+    Array<{ filename: string; text: string }>
+  >(initial?.referenceMaterials ?? []);
+  const [materialBusy, setMaterialBusy] = useState(false);
+  const [materialError, setMaterialError] = useState<string | null>(null);
+  const contentRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+
+  /** Tải tài liệu tham khảo (PDF/ảnh) — AI trích xuất văn bản để tự học. */
+  const uploadMaterial = async (file: File | undefined) => {
+    if (!file) return;
+    setMaterialError(null);
+    setMaterialBusy(true);
+    try {
+      const form = new FormData();
+      form.append("image", file);
+      const uploadResponse = await fetch("/api/teacher/uploads", {
+        method: "POST",
+        body: form,
+      });
+      const uploadData = await uploadResponse.json().catch(() => null);
+      if (!uploadResponse.ok) {
+        setMaterialError(uploadData?.error?.message ?? "Không tải được tài liệu.");
+        return;
+      }
+      const extractResponse = await fetch("/api/teacher/ai/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: uploadData.path, mode: "material" }),
+      });
+      const extractData = await extractResponse.json().catch(() => null);
+      if (!extractResponse.ok) {
+        setMaterialError(
+          extractData?.error?.message ?? "AI không đọc được tài liệu này.",
+        );
+        return;
+      }
+      setMaterials((previous) => [
+        ...previous.slice(0, 9),
+        { filename: file.name, text: String(extractData.text ?? "") },
+      ]);
+    } catch {
+      setMaterialError("Không tải được tài liệu, vui lòng thử lại.");
+    } finally {
+      setMaterialBusy(false);
+    }
+  };
 
   const updateQuestion = (id: string, patch: Partial<QuestionDraft>) => {
     setQuestions((previous) =>
@@ -314,6 +362,7 @@ export default function AssignmentComposer({
         answerOpenAt: support.answerOpenAt
           ? new Date(support.answerOpenAt).toISOString()
           : null,
+        referenceMaterials: materials,
         questions: filledQuestions.map((q) => ({
           id: q.dbId,
           content: q.content.trim(),
@@ -596,6 +645,80 @@ export default function AssignmentComposer({
         </label>
       </section>
 
+      {/* ===== Tài liệu tham khảo (AI tự học) ===== */}
+      <section className="flex flex-col gap-3 rounded-3xl border border-blue-100 bg-white px-6 py-5 shadow-sm">
+        <h2 className="text-lg font-semibold text-blue-950">
+          Tài liệu tham khảo cho AI
+        </h2>
+        <p className="text-sm text-blue-700">
+          Tải lên sách giáo khoa, giáo án, phương pháp giải... (PDF hoặc ảnh).
+          AI sẽ &ldquo;đọc&rdquo; các tài liệu này và căn cứ vào đó khi nhận
+          xét, hướng dẫn học sinh.
+        </p>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            id="material-input"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,application/pdf"
+            className="hidden"
+            onChange={(event) => {
+              uploadMaterial(event.target.files?.[0]);
+              event.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => document.getElementById("material-input")?.click()}
+            disabled={materialBusy || materials.length >= 10}
+            className="rounded-full border border-blue-200 bg-white px-4 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+          >
+            {materialBusy ? "AI đang đọc tài liệu…" : "+ Tải tài liệu lên"}
+          </button>
+          <span className="text-xs text-blue-500">
+            Tối đa 10 tài liệu
+          </span>
+        </div>
+
+        {materialError ? (
+          <p role="alert" className="text-sm text-red-600">
+            {materialError}
+          </p>
+        ) : null}
+
+        {materials.length > 0 ? (
+          <ul className="flex flex-col gap-2">
+            {materials.map((material, index) => (
+              <li
+                key={`${material.filename}-${index}`}
+                className="flex items-start justify-between gap-3 rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-blue-950">
+                    📚 {material.filename}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-blue-600">
+                    {material.text.slice(0, 160)}
+                    {material.text.length > 160 ? "…" : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMaterials((previous) =>
+                      previous.filter((_, i) => i !== index),
+                    )
+                  }
+                  className="shrink-0 rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
+                >
+                  Xóa
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
       {/* ===== Câu hỏi ===== */}
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -636,21 +759,28 @@ export default function AssignmentComposer({
               <span className="text-sm font-medium text-blue-900">
                 Nội dung đề bài
               </span>
+              <MathToolbar
+                getTarget={() => contentRefs.current[question.id] ?? null}
+                previewText={question.content}
+              />
               <textarea
                 value={question.content}
                 onChange={(event) =>
                   updateQuestion(question.id, { content: event.target.value })
                 }
                 onPaste={(event) => handlePasteImage(question.id, event)}
+                ref={(element) => {
+                  contentRefs.current[question.id] = element;
+                }}
                 placeholder="Nhập đề bài vào đây — hoặc dán ảnh (Ctrl+V) trực tiếp vào ô này"
                 rows={3}
                 maxLength={8000}
                 className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
               />
               <span className="text-xs text-blue-500">
-                💡 Viết công thức giữa hai dấu <code>$...$</code> để hiển thị
-                đẹp — ví dụ <MathText text="$3x + 5 = 20$" />. Xuống dòng bằng
-                Enter.
+                💡 Dùng bảng công thức phía trên, hoặc viết công thức giữa hai
+                dấu <code>$...$</code> — ví dụ <MathText text="$3x + 5 = 20$" />.
+                Xuống dòng bằng Enter.
               </span>
             </label>
 

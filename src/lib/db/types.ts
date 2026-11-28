@@ -53,6 +53,8 @@ export interface AssignmentRow {
   max_attempts: number;
   allow_edit_after_feedback: boolean;
   answer_open_at: string | null;
+  /** Tài liệu tham khảo cho AI (JSON). */
+  reference_materials: Array<{ filename: string; text: string }> | null;
   created_at: string;
   updated_at: string;
 }

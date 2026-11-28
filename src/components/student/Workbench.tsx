@@ -1,12 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import TutorPanel, {
   type TutorFeedbackView,
 } from "@/components/tutor/TutorPanel";
 import MathText from "@/components/ui/MathText";
+import MathToolbar from "@/components/ui/MathToolbar";
 import { createLocalId } from "@/lib/localId";
 import type { StudentAssignmentView } from "@/lib/db/submissions";
 
@@ -95,6 +96,8 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
 
   const question = assignment.questions[activeQuestion];
   const questionState = states[question.id];
+  const stepRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const answerRef = useRef<HTMLInputElement | null>(null);
 
   const updateState = (questionId: string, patch: Partial<QuestionState>) => {
     setStates((previous) => ({
@@ -454,9 +457,16 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
                     </button>
                   ) : null}
                 </div>
+                <MathToolbar
+                  getTarget={() => stepRefs.current[step.id] ?? null}
+                  previewText={step.content}
+                />
                 <textarea
                   value={step.content}
                   onChange={(event) => updateStep(step.id, event.target.value)}
+                  ref={(element) => {
+                    stepRefs.current[step.id] = element;
+                  }}
                   placeholder="Em hãy viết bước giải của em vào đây"
                   rows={5}
                   maxLength={8000}
@@ -482,12 +492,17 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
             <span className="text-sm font-medium text-blue-900">
               Đáp số / kết quả cuối cùng của câu {activeQuestion + 1}
             </span>
+            <MathToolbar
+              getTarget={() => answerRef.current}
+              previewText={questionState.finalAnswer}
+            />
             <input
               type="text"
               value={questionState.finalAnswer}
               onChange={(event) =>
                 updateState(question.id, { finalAnswer: event.target.value })
               }
+              ref={answerRef}
               placeholder="Nhập đáp số của em vào đây"
               maxLength={8000}
               readOnly={readOnly}
