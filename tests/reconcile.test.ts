@@ -76,12 +76,26 @@ describe("Chốt chặn: kiểm chứng toán học thắng AI", () => {
     expect(result2.errorKind).toBe("ALGEBRA_ERROR");
   });
 
-  it("cho phép giữ 'đúng một phần' khi AI chỉ nhận xét cách trình bày", () => {
-    const partial = makeFeedback({
+  it("cho phép giữ 'đúng một phần' khi AI chỉ nhận xét lỗi TRÌNH BÀY", () => {
+    const presentationNote = makeFeedback({
       stepStatus: "PARTIALLY_CORRECT",
-      comment: "Em viết gộp nhiều phép vào một dòng, lần sau nên tách ra cho rõ.",
+      errorKind: "PRESENTATION_ERROR",
+      comment: "Em gộp nhiều phép vào một dòng, lần sau nên tách ra cho rõ nhé.",
     });
-    const result = reconcileFeedback(partial, verified);
+    const result = reconcileFeedback(presentationNote, verified);
     expect(result.stepStatus).toBe("PARTIALLY_CORRECT");
+    expect(result.errorKind).toBe("PRESENTATION_ERROR");
+  });
+
+  it("không cho phép gắn lỗi TOÁN HỌC khi kiểm chứng xác nhận đúng", () => {
+    const falseAccusation = makeFeedback({
+      stepStatus: "PARTIALLY_CORRECT",
+      errorKind: "FORMULA_ERROR",
+      comment: "Dấu của em chưa chính xác.",
+    });
+    const result = reconcileFeedback(falseAccusation, verified);
+    expect(result.stepStatus).toBe("CORRECT");
+    expect(result.errorKind).toBeNull();
+    expect(result.comment).toContain("đúng");
   });
 });

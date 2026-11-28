@@ -93,8 +93,9 @@ export function buildFallbackFeedback(
 
 /**
  * Chốt chặn an toàn: kết quả kiểm chứng toán học LUÔN thắng AI.
- * - Kiểm chứng xác nhận ĐÚNG → không được đánh giá SAI
- *   (có thể giữ "đúng một phần" nếu AI nhận xét về cách trình bày).
+ * - Kiểm chứng xác nhận ĐÚNG (về mặt toán học) → bước phải được
+ *   đánh giá ĐÚNG, không được gắn lỗi toán học. Tối đa chỉ ghi nhận
+ *   lỗi về cách trình bày (PRESENTATION_ERROR / INCOMPLETE).
  * - Kiểm chứng phát hiện lỗi rõ ràng → không được đánh giá ĐÚNG.
  */
 export function reconcileFeedback(
@@ -107,17 +108,30 @@ export function reconcileFeedback(
     detail.includes("hai vế KHÔNG bằng nhau") ||
     detail.includes("Phép tính chưa đúng");
 
-  if (verification.status === "verified" && feedback.stepStatus === "INCORRECT") {
-    // AI chấm oan — thay toàn bộ phản hồi bằng kết luận đúng.
+  if (verification.status === "verified") {
+    // Toán học đã xác nhận đúng — không được phép gắn lỗi toán học.
+    const presentationOnly =
+      feedback.errorKind === "PRESENTATION_ERROR" ||
+      feedback.errorKind === "INCOMPLETE";
+
+    if (feedback.stepStatus === "INCORRECT" || !presentationOnly) {
+      return {
+        ...feedback,
+        stepStatus: "CORRECT",
+        errorKind: null,
+        errorLocation: null,
+        explanation: null,
+        guidingQuestion: null,
+        nextHint: null,
+        comment: `Bước này của em đúng rồi nhé! ${verification.detail}`,
+        verificationStatus: "verified",
+      };
+    }
+
+    // Chỉ còn lỗi trình bày — giữ ghi chú nhẹ nhàng của AI.
     return {
       ...feedback,
-      stepStatus: "CORRECT",
-      errorKind: null,
-      errorLocation: null,
-      explanation: null,
-      guidingQuestion: null,
-      nextHint: null,
-      comment: `Bước này của em đúng rồi nhé! ${verification.detail}`,
+      stepStatus: "PARTIALLY_CORRECT",
       verificationStatus: "verified",
     };
   }
