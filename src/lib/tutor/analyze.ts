@@ -4,6 +4,7 @@ import {
   analyzeStepWithAI,
   buildFallbackFeedback,
   isAIConfigured,
+  reconcileFeedback,
   type TutorFeedback,
 } from "@/lib/ai/adapter";
 import type { CurrentStudent } from "@/lib/auth/studentSession";
@@ -112,6 +113,10 @@ export async function analyzeStudentStep(
   } else {
     feedback = buildFallbackFeedback(verification);
   }
+
+  // Chốt chặn: kết quả kiểm chứng toán học luôn đúng cuối cùng —
+  // AI không được đánh giá sai bước mà toán học đã xác nhận.
+  feedback = reconcileFeedback(feedback, verification);
 
   // 6. Lưu phản hồi + kết quả kiểm chứng.
   await saveTutorFeedback({

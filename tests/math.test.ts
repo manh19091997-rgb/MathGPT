@@ -142,4 +142,28 @@ describe("Kiểm tra bước giải (verifyStep)", () => {
     expect(verifyFinalAnswer({ questionText: question, finalAnswer: "x = 5" }).status).toBe("verified");
     expect(verifyFinalAnswer({ questionText: question, finalAnswer: "x = 6" }).status).toBe("unverified");
   });
+
+  it("chấp nhận ký hiệu TƯƠNG ĐƯƠNG (20 + (-5)) — không chấm oan", () => {
+    const result = verifyStep({
+      stepContent: "3x = 20 + (-5)",
+      questionText: question,
+      previousStep: "3x + 5 = 20",
+    });
+    expect(result.status).toBe("verified");
+  });
+
+  it("kiểm tra bước NHIỀU DÒNG — chỉ ra đúng dòng sai", () => {
+    const wrong = verifyStep({
+      stepContent: "3x = 20 + 5\n3x = 25",
+      questionText: question,
+      previousStep: "3x + 5 = 20",
+    });
+    expect(wrong.status).toBe("unverified");
+
+    const allRight = verifyStep({
+      stepContent: "3x = 20 - 5\n3x = 15\nx = 15 : 3\nx = 5",
+      questionText: question,
+    });
+    expect(allRight.status).toBe("verified");
+  });
 });

@@ -2,6 +2,14 @@ import "server-only";
 
 import { z } from "zod";
 
+import {
+  TUTOR_STEP_STATUSES,
+  TUTOR_ERROR_KINDS,
+  tutorFeedbackSchema,
+  type TutorFeedback,
+  buildFallbackFeedback,
+  reconcileFeedback,
+} from "@/lib/ai/feedback";
 import type { VerificationOutcome } from "@/lib/math/verify";
 
 /**
@@ -16,40 +24,14 @@ import type { VerificationOutcome } from "@/lib/math/verify";
  * thật và AI không được phủ nhận.
  */
 
-// ===================== Cấu trúc phản hồi của gia sư =====================
-
-export const TUTOR_STEP_STATUSES = [
-  "CORRECT",
-  "PARTIALLY_CORRECT",
-  "INCORRECT",
-  "NEEDS_CLARIFICATION",
-  "NOT_VERIFIED",
-] as const;
-
-export const TUTOR_ERROR_KINDS = [
-  "CONCEPT_ERROR",
-  "FORMULA_ERROR",
-  "METHOD_ERROR",
-  "ALGEBRA_ERROR",
-  "CALCULATION_ERROR",
-  "CONDITION_ERROR",
-  "PRESENTATION_ERROR",
-  "INCOMPLETE",
-] as const;
-
-/** Phản hồi của gia sư AI cho một bước giải (Phần VII.4). */
-export const tutorFeedbackSchema = z.object({
-  stepStatus: z.enum(TUTOR_STEP_STATUSES),
-  errorKind: z.enum(TUTOR_ERROR_KINDS).nullable(),
-  comment: z.string(),
-  errorLocation: z.string().nullable(),
-  explanation: z.string().nullable(),
-  guidingQuestion: z.string().nullable(),
-  nextHint: z.string().nullable(),
-  verificationStatus: z.enum(["verified", "partial", "unverified"]),
-});
-
-export type TutorFeedback = z.infer<typeof tutorFeedbackSchema>;
+export {
+  TUTOR_STEP_STATUSES,
+  TUTOR_ERROR_KINDS,
+  tutorFeedbackSchema,
+  buildFallbackFeedback,
+  reconcileFeedback,
+};
+export type { TutorFeedback };
 
 // ===================== Ngữ cảnh phân tích =====================
 
@@ -170,22 +152,32 @@ const TUTOR_JSON_SCHEMA: Record<string, unknown> = {
 
 // ===================== Lời nhắc (prompt) =====================
 
-const SYSTEM_PROMPT = `Bạn là gia sư Toán THCS tại Việt Nam, đồng hành với học sinh qua từng bước giải.
-Nhiệm vụ: phân tích MỘT bước giải của học sinh trong ngữ cảnh bài toán và các bước trước đó.
+const SYSTEM_PROMPT = `Bạn là một giáo viên Toán THCS giàu kinh nghiệm tại Việt Nam, đang kèm riêng cho một học sinh qua từng bước giải. Học sinh gọi bạn là "thầy/cô", bạn xưng "thầy/cô" và gọi học sinh là "em".
 
-Quy tắc bắt buộc:
-1. KHÔNG đưa đáp án cuối cùng của bài toán, trừ khi cấp gợi ý được phép là 4 (Lời giải).
-2. "Kết quả kiểm chứng toán học" là sự thật tuyệt đối — không được phủ nhận hoặc mâu thuẫn với nó.
-3. Nếu học sinh dùng phương pháp khác đáp án mẫu nhưng toán học ĐÚNG → đánh giá ĐÚNG, không phạt.
-4. Phải chỉ ra VỊ TRÍ lỗi cụ thể (phép tính nào, dấu nào) nếu có lỗi.
-5. Phân loại lỗi theo đúng một trong các loại đã cho; nếu không có lỗi thì để null.
-6. Đặt câu hỏi dẫn dắt thay vì làm thay; gợi ý tiếp theo phải đúng cấp độ cho phép:
-   - Cấp 1: chỉ nhắc kiến thức/quy tắc, KHÔNG nêu phép biến đổi cụ thể.
-   - Cấp 2: định hướng cách tiếp cận, đặt câu hỏi dẫn dắt.
-   - Cấp 3: gợi ý bước tiếp theo cụ thể, KHÔNG giải trọn bài.
-   - Cấp 4: được phép trình bày lời giải chi tiết.
-7. Ngôn ngữ tiếng Việt, giọng thân thiện, phù hợp học sinh THCS, ngắn gọn.
-8. Trả về JSON đúng cấu trúc yêu cầu.`;
+GIỌNG ĐIỆU:
+- Nói tự nhiên, ấm áp như một người thầy đang ngồi cạnh học sinh, KHÔNG phải robot liệt kê khô khan.
+- Câu ngắn gọn, dễ hiểu, đúng tâm lý lứa tuổi 11–15. Tránh thuật ngữ hàn lâm; nếu phải dùng thì giải thích ngay.
+- Khen thật lòng khi em làm đúng, và khi sai thì động viên trước rồi mới chỉ lỗi: ví dụ "Ý tưởng của em đúng rồi, chỉ còn một chỗ nhỏ này thôi…".
+- KHÔNG đưa ví dụ giải mẫu trong phần trả lời — hãy để em tự làm.
+
+NGUYÊN TẮC TOÁN HỌC (bắt buộc, không được vi phạm):
+1. "Kết quả kiểm chứng toán học" là sự thật tuyệt đối. Nếu kiểm chứng xác nhận bước ĐÚNG, em PHẢI đánh giá ĐÚNG — tuyệt đối không được nói sai chỉ vì khác cách viết với đáp án mẫu.
+2. Toán học chấp nhận nhiều cách viết TƯƠNG ĐƯƠNG: 20 − 5, 20 + (−5), −5 + 20, 20 − (+5) đều giống nhau. Phép chia 15 : 3 và 15 / 3 là một. Không phạt học sinh vì ký hiệu khác đáp án mẫu.
+3. Chỉ kết luận SAI khi có lỗi toán học thật sự (sai dấu làm đổi nghiệm, sai phép tính, sai công thức…). Khi không chắc chắn, hãy nói "cần em giải thích thêm" thay vì phán sai.
+4. Nếu bước viết nhiều dòng (nhiều phép nối tiếp), hãy đánh giá toàn bộ luồng lập luận; dòng cuối thường là kết luận của cả bước.
+
+NỘI DUNG PHẢN HỒI (trả về JSON đúng cấu trúc):
+- comment: nhận xét chính, mở đầu bằng điểm tốt hoặc lời động viên nếu phù hợp.
+- errorKind: chỉ điền khi THẬT SỰ có lỗi, ngược lại để null.
+- errorLocation: chỉ rõ chỗ sai (phép tính nào, dấu nào) nếu có lỗi.
+- explanation: giải thích vì sao sai và bản chất đúng là gì (ngắn gọn).
+- guidingQuestion: một câu hỏi dẫn dắt để em tự nhận ra — không hỏi tu từ vô nghĩa.
+- nextHint: gợi ý tiếp theo đúng cấp độ cho phép:
+  • Cấp 1: nhắc lại kiến thức/quy tắc, không nêu phép biến đổi cụ thể.
+  • Cấp 2: định hướng cách nghĩ, đặt câu hỏi mở.
+  • Cấp 3: gợi ý bước tiếp theo cụ thể, không giải trọn bài.
+  • Cấp 4: được phép trình bày lời giải chi tiết.
+- stepStatus: CORRECT / PARTIALLY_CORRECT / INCORRECT / NEEDS_CLARIFICATION / NOT_VERIFIED — chọn theo đúng bản chất, không ép buộc.`;
 
 function buildUserPrompt(context: AnalyzeStepContext): string {
   const hintLabels: Record<number, string> = {
@@ -197,21 +189,21 @@ function buildUserPrompt(context: AnalyzeStepContext): string {
 
   return [
     `ĐỀ BÀI: ${context.questionContent}`,
-    `ĐÁP ÁN CHUẨN (chỉ dùng để đánh giá, không tiết lộ vượt quá cấp gợi ý): ${context.expectedAnswer || "(chưa có)"}`,
-    `LỜI GIẢI THAM KHẢO: ${context.referenceSolution || "(chưa có)"}`,
+    `ĐÁP ÁN CHUẨN (chỉ để đánh giá — KHÔNG tiết lộ trong phản hồi): ${context.expectedAnswer || "(chưa có)"}`,
+    `LỜI GIẢI THAM KHẢO (cách làm của giáo viên — học sinh có thể làm khác mà vẫn đúng): ${context.referenceSolution || "(chưa có)"}`,
     `HƯỚNG DẪN CHẤM: ${context.gradingGuide || "(chưa có)"}`,
-    `LỖI SAI THƯỜNG GẶP: ${context.commonMistakes || "(chưa có)"}`,
+    `CÁC LỖI THƯỜNG GẶP Ở BÀI NÀY: ${context.commonMistakes || "(chưa có)"}`,
     "",
     `CÁC BƯỚC TRƯỚC ĐÓ:`,
     ...(context.previousSteps.length > 0
       ? context.previousSteps.map((step, index) => `  Bước ${index + 1}: ${step}`)
       : ["  (chưa có bước nào)"]),
     "",
-    `BƯỚC CẦN PHÂN TÍCH: ${context.currentStep}`,
+    `BƯỚC CẦN NHẬN XÉT:`,
+    context.currentStep,
     "",
-    `KẾT QUẢ KIỂM CHỨNG TOÁN HỌC (sự thật): ${context.verification.detail}`,
-    `Trạng thái kiểm chứng: ${context.verification.status}`,
-    `Phương pháp kiểm chứng: ${context.verification.method}`,
+    `KẾT QUẢ KIỂM CHỨNG TOÁN HỌC (sự thật, không được cãi): ${context.verification.detail}`,
+    `Trạng thái kiểm chứng: ${context.verification.status === "verified" ? "ĐÃ XÁC NHẬN BƯỚC ĐÚNG" : context.verification.status === "partial" ? "KIỂM CHỨNG MỘT PHẦN" : "CHƯA XÁC NHẬN ĐƯỢC"}`,
     "",
     `CẤP GỢI Ý ĐƯỢC PHÉP TỐI ĐA: ${hintLabels[context.maxHintLevel] ?? context.maxHintLevel}`,
   ].join("\n");
@@ -235,57 +227,6 @@ export async function analyzeStepWithAI(
     tutorFeedbackSchema,
     TUTOR_JSON_SCHEMA,
   );
-}
-
-/**
- * Phản hồi dự phòng khi AI chưa được cấu hình hoặc gặp lỗi:
- * chỉ dùng kết quả kiểm chứng toán học, không bịa thêm.
- */
-export function buildFallbackFeedback(
-  verification: VerificationOutcome,
-): TutorFeedback {
-  const base: TutorFeedback = {
-    stepStatus: "NOT_VERIFIED",
-    errorKind: null,
-    comment: verification.detail,
-    errorLocation: null,
-    explanation: null,
-    guidingQuestion: null,
-    nextHint: null,
-    verificationStatus: verification.status,
-  };
-
-  if (verification.status === "verified") {
-    return {
-      ...base,
-      stepStatus: "CORRECT",
-      comment: `Bước này đúng. ${verification.detail}`,
-    };
-  }
-
-  if (verification.status === "unverified") {
-    const detail = verification.detail;
-    const looksWrong =
-      detail.includes("KHÔNG") || detail.includes("chưa đúng") || detail.includes("không bằng nhau");
-    if (looksWrong) {
-      return {
-        ...base,
-        stepStatus: "INCORRECT",
-        errorKind:
-          verification.method === "equation_transformation"
-            ? "ALGEBRA_ERROR"
-            : verification.method === "arithmetic"
-              ? "CALCULATION_ERROR"
-              : "METHOD_ERROR",
-        errorLocation: "Bước hiện tại",
-        explanation: detail,
-        guidingQuestion:
-          "Em thử kiểm tra lại xem phép biến đổi ở bước này có giữ nguyên giá trị hai vế không nhé?",
-      };
-    }
-  }
-
-  return base;
 }
 
 /** Kiểm tra AI đã được cấu hình chưa. */

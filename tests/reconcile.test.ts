@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+
+import { reconcileFeedback, type TutorFeedback } from "@/lib/ai/feedback";
+
+/**
+ * Kiểm thử chốt chặn an toàn: kết quả kiểm chứng toán học LUÔN
+ * thắng đánh giá của AI — AI không được chấm oan học sinh làm đúng
+ * (vấn đề phát hiện qua phản hồi thực tế).
+ */
+
+const verified = {
+  method: "equation_transformation" as const,
+  status: "verified" as const,
+  detail: "Bước biến đổi giữ nguyên nghiệm so với đề bài — hợp lệ.",
+};
+
+const definiteError = {
+  method: "equation_transformation" as const,
+  status: "unverified" as const,
+  detail: "Bước biến đổi KHÔNG giữ nguyên nghiệm so với đề bài.",
+};
+
+function makeFeedback(patch: Partial<TutorFeedback>): TutorFeedback {
+  return {
+    stepStatus: "NOT_VERIFIED",
+    errorKind: null,
+    comment: "",
+    errorLocation: null,
+    explanation: null,
+    guidingQuestion: null,
+    nextHint: null,
+    verificationStatus: "unverified",
+    ...patch,
+  };
+}
+
+describe("Chốt chặn: kiểm chứng toán học thắng AI", () => {
+  it("không cho phép AI chấm SAI bước mà kiểm chứng xác nhận ĐÚNG", () => {
+    const aiSaidWrong = makeFeedback({
+      stepStatus: "INCORRECT",
+      errorKind: "FORMULA_ERROR",
+      comment: "Bước chuyển vế của em chưa chính xác.",
+    });
+    const result = reconcileFeedback(aiSaidWrong, verified);
+    expect(result.stepStatus).toBe("CORRECT");
+    expect(result.errorKind).toBeNull();
+    expect(result.comment).toContain("đúng");
+  });
+
+  it("không cho phép AI khen ĐÚNG bước mà kiểm chứng phát hiện lỗi rõ ràng", () => {
+    const aiSaidRight = makeFeedback({
+      stepStatus: "CORRECT",
+      comment: "Bước này tốt.",
+    });
+    const result = reconcileFeedback(aiSaidRight, definiteError);
+    expect(result.stepStatus).toBe("INCORRECT");
+    expect(result.explanation).toContain("KHÔNG giữ nguyên nghiệm");
+  });
+
+  it("giữ nguyên đánh giá hợp lệ của AI", () => {
+    const correctCall = makeFeedback({
+      stepStatus: "CORRECT",
+      comment: "Em làm đúng rồi.",
+      verificationStatus: "verified",
+    });
+    const result = reconcileFeedback(correctCall, verified);
+    expect(result.stepStatus).toBe("CORRECT");
+
+    const wrongCall = makeFeedback({
+      stepStatus: "INCORRECT",
+      errorKind: "ALGEBRA_ERROR",
+      verificationStatus: "unverified",
+    });
+    const result2 = reconcileFeedback(wrongCall, definiteError);
+    expect(result2.stepStatus).toBe("INCORRECT");
+    expect(result2.errorKind).toBe("ALGEBRA_ERROR");
+  });
+
+  it("cho phép giữ 'đúng một phần' khi AI chỉ nhận xét cách trình bày", () => {
+    const partial = makeFeedback({
+      stepStatus: "PARTIALLY_CORRECT",
+      comment: "Em viết gộp nhiều phép vào một dòng, lần sau nên tách ra cho rõ.",
+    });
+    const result = reconcileFeedback(partial, verified);
+    expect(result.stepStatus).toBe("PARTIALLY_CORRECT");
+  });
+});

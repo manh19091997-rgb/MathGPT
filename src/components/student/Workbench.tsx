@@ -406,7 +406,7 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
                 <textarea
                   value={step.content}
                   onChange={(event) => updateStep(step.id, event.target.value)}
-                  placeholder="Em làm gì ở bước này? (Ví dụ: Chuyển 5 sang vế phải: 3x = 20 − 5)"
+                  placeholder="Em hãy viết bước giải của em vào đây"
                   rows={5}
                   maxLength={8000}
                   readOnly={readOnly}
@@ -437,7 +437,7 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
               onChange={(event) =>
                 updateState(question.id, { finalAnswer: event.target.value })
               }
-              placeholder="Ví dụ: x = 5"
+              placeholder="Nhập đáp số của em vào đây"
               maxLength={8000}
               readOnly={readOnly}
               className="rounded-2xl border border-blue-200 bg-white px-4 py-2.5 text-base text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:outline-none read-only:bg-blue-50/40"

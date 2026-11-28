@@ -71,6 +71,51 @@ export function verifyStep(input: {
   const step = input.stepContent.trim();
   if (step.length === 0) return UNVERIFIED;
 
+  // ---------- 0. Bước nhiều dòng: kiểm tra từng dòng, giữ bước liền trước ----------
+  const lines = step
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  if (lines.length > 1) {
+    const results: VerificationOutcome[] = [];
+    let previous: string | undefined = input.previousStep;
+    for (const line of lines) {
+      const result = verifyStep({
+        stepContent: line,
+        questionText: input.questionText,
+        previousStep: previous,
+      });
+      results.push(result);
+      // Dòng chứa phương trình trở thành bước so sánh cho dòng sau.
+      if (line.includes("=")) previous = line;
+    }
+
+    const wrongLine = results.find(
+      (result) =>
+        result.status === "unverified" &&
+        (result.detail.includes("KHÔNG") ||
+          result.detail.includes("chưa đúng") ||
+          result.detail.includes("không bằng nhau")),
+    );
+    if (wrongLine) return wrongLine;
+
+    const allVerified = results.every((result) => result.status === "verified");
+    if (allVerified) {
+      return {
+        method: results[0].method,
+        status: "verified",
+        detail: "Toàn bộ các dòng trong bước này đều đúng.",
+      };
+    }
+    return {
+      method: results[0].method,
+      status: "partial",
+      detail:
+        "Một phần trong bước này đã được kiểm chứng, một số dòng chưa đủ cơ sở để kiểm tra.",
+    };
+  }
+
   // ---------- 1. Bước có dạng "x = giá trị": kiểm tra thay nghiệm ----------
   const solutionValue = extractSolutionValue(step);
   if (solutionValue !== null) {
