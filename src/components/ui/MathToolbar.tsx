@@ -56,7 +56,14 @@ export default function MathToolbar({
     const value = field.value;
     const start = field.selectionStart ?? value.length;
     const end = field.selectionEnd ?? value.length;
-    const next = value.slice(0, start) + snippet + value.slice(end);
+    const before = value.slice(0, start);
+
+    // Nếu con trỏ đang ở TRONG một công thức $...$ thì chèn thẳng;
+    // nếu ở ngoài thì tự bọc $...$ để thấy ngay công thức hiển thị.
+    const insideMath = ((before.match(/\$/g) ?? []).length % 2) === 1;
+    const insertText = insideMath ? snippet : `$${snippet}$`;
+
+    const next = value.slice(0, start) + insertText + value.slice(end);
 
     // Cập nhật giá trị theo cách React nhận biết được.
     const proto =
@@ -69,9 +76,14 @@ export default function MathToolbar({
     );
     field.dispatchEvent(new Event("input", { bubbles: true }));
 
-    // Đặt con trỏ vào giữa cặp ngoặc {} đầu tiên (nếu có).
-    const braceIndex = snippet.indexOf("{}");
-    const cursor = braceIndex >= 0 ? start + braceIndex + 1 : start + snippet.length;
+    // Đặt con trỏ vào trong cặp ngoặc {} đầu tiên (hoặc cuối snippet).
+    const braceIndex = insertText.indexOf("{}");
+    const cursor =
+      braceIndex >= 0
+        ? start + braceIndex + 1
+        : insideMath
+          ? start + insertText.length
+          : start + insertText.length - 1;
     field.focus();
     field.setSelectionRange(cursor, cursor);
   };
@@ -101,8 +113,8 @@ export default function MathToolbar({
         </div>
       ) : (
         <p className="mt-2 text-[11px] text-blue-500">
-          💡 Bấm nút để chèn công thức tại vị trí con trỏ — hoặc tự gõ giữa
-          hai dấu $...$
+          💡 Bấm nút để chèn công thức — hệ thống tự hiển thị đẹp. Khi đang ở
+          trong công thức, các nút chèn thêm ký hiệu vào vị trí con trỏ.
         </p>
       )}
     </div>
