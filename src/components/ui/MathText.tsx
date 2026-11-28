@@ -1,3 +1,5 @@
+import "katex/dist/katex.min.css";
+
 import katex from "katex";
 
 /**
@@ -7,6 +9,7 @@ import katex from "katex";
  * - Viết công thức trong một dòng giữa hai dấu $...$
  *   ví dụ: Phương trình $3x + 5 = 20$ có nghiệm $x = 5$.
  * - Viết công thức riêng một dòng (block) giữa $$...$$
+ *   hoặc \[...\] (hỗ trợ cả hệ phương trình \begin{cases}).
  *
  * An toàn: phần văn bản thường được escape HTML — chỉ nội dung
  * bên trong $...$ được đưa vào KaTeX (KaTeX không thực thi mã).
