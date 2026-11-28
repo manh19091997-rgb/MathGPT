@@ -94,3 +94,40 @@ export function DeleteAssignmentButton({ assignmentId }: { assignmentId: string 
     </button>
   );
 }
+
+/** Nút sao chép bài tập (tạo bản nháp mới đầy đủ). */
+export function DuplicateAssignmentButton({
+  assignmentId,
+}: {
+  assignmentId: string;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const response = await fetch(
+            `/api/teacher/assignments/${assignmentId}`,
+            { method: "POST" },
+          );
+          const data = await response.json().catch(() => null);
+          if (response.ok) {
+            // Mở bản sao ở trang sửa để giáo viên chỉnh trước khi giao.
+            router.push(`/assignments/${data.assignment.id}/edit`);
+            router.refresh();
+          }
+        } finally {
+          setBusy(false);
+        }
+      }}
+      className="rounded-2xl border border-blue-200 bg-white px-5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+    >
+      {busy ? "Đang sao chép…" : "Sao chép bài tập"}
+    </button>
+  );
+}

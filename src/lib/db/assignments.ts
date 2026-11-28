@@ -361,3 +361,211 @@ export async function deleteAssignmentForTeacher(
   if (error) throw new Error(`Không xóa được bài tập: ${error.message}`);
   return "ok";
 }
+
+/**
+ * Sao chép bài tập — tạo bản nháp mới với đầy đủ câu hỏi, đáp án,
+ * hướng dẫn chấm, gợi ý và ảnh đính kèm.
+ */
+export async function duplicateAssignmentForTeacher(
+  teacherId: string,
+  assignmentId: string,
+): Promise<AssignmentRow | null> {
+  const detail = await getAssignmentDetailForTeacher(teacherId, assignmentId);
+  if (!detail) return null;
+
+  return createAssignmentForTeacher(teacherId, {
+    classId: detail.class_id,
+    name: `${detail.name} (bản sao)`.slice(0, 200),
+    description: detail.description,
+    topic: detail.topic,
+    startAt: null,
+    dueAt: detail.due_at,
+    maxScore: detail.max_score,
+    status: "draft",
+    aiEnabled: detail.ai_enabled,
+    hintsEnabled: detail.hints_enabled,
+    maxHintLevel: detail.max_hint_level,
+    showSolutionAfterSubmit: detail.show_solution_after_submit,
+    maxAttempts: detail.max_attempts,
+    allowEditAfterFeedback: detail.allow_edit_after_feedback,
+    answerOpenAt: detail.answer_open_at,
+    questions: detail.questions.map((question) => ({
+      content: question.content,
+      type: question.type,
+      maxScore: question.maxScore,
+      expectedAnswer: question.expectedAnswer,
+      referenceSolution: question.referenceSolution,
+      gradingGuide: question.gradingGuide,
+      commonMistakes: question.commonMistakes,
+      expectedSteps: question.expectedSteps,
+      checkMethod: question.checkMethod,
+      hints: question.hints as Record<number, string | undefined>,
+      problemImagePath: question.problemImagePath ?? undefined,
+      solutionImagePath: question.solutionImagePath ?? undefined,
+    })),
+  });
+}
+
+export interface EditAssignmentInput {
+  name: string;
+  description?: string;
+  topic?: string;
+  startAt?: string | null;
+  dueAt?: string | null;
+  maxScore: number;
+  aiEnabled: boolean;
+  hintsEnabled: boolean;
+  maxHintLevel: number;
+  showSolutionAfterSubmit: boolean;
+  maxAttempts: number;
+  allowEditAfterFeedback: boolean;
+  answerOpenAt?: string | null;
+  questions: Array<CreateAssignmentInput["questions"][number] & { id?: string }>;
+}
+
+/**
+ * Sửa bài tập đã tạo:
+ * - Cập nhật thông tin chung (kể cả bài đã xuất bản).
+ * - Câu hỏi đã có bài làm của học sinh KHÔNG được xóa (bảo toàn lịch sử);
+ *   nội dung câu hỏi được cập nhật tại chỗ để không mất phản hồi AI.
+ */
+export async function updateAssignmentContentForTeacher(
+  teacherId: string,
+  assignmentId: string,
+  input: EditAssignmentInput,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const service = createServiceClient();
+
+  // Phải là bài tập của chính giáo viên này.
+  const { data: current } = await service
+    .from("assignments")
+    .select("id, class_id")
+    .eq("id", assignmentId)
+    .eq("teacher_id", teacherId)
+    .maybeSingle();
+  if (!current) return { ok: false, error: "Không tìm thấy bài tập của bạn." };
+
+  // Các câu hỏi hiện có (để đối chiếu).
+  const { data: existingQuestions } = await service
+    .from("questions")
+    .select("id, position")
+    .eq("assignment_id", assignmentId)
+    .order("position", { ascending: true });
+
+  const existing = existingQuestions ?? [];
+  const incomingIds = new Set(
+    input.questions.map((question) => question.id).filter(Boolean) as string[],
+  );
+
+  // Câu hỏi bị loại bỏ: chỉ xóa được khi chưa có học sinh làm.
+  for (const question of existing) {
+    if (!incomingIds.has(question.id)) {
+      const { count } = await service
+        .from("question_attempts")
+        .select("id", { count: "exact", head: true })
+        .eq("question_id", question.id);
+      if ((count ?? 0) > 0) {
+        return {
+          ok: false,
+          error:
+            "Có câu hỏi đã có bài làm của học sinh nên không thể xóa. Hãy giữ lại hoặc tạo bài tập mới.",
+        };
+      }
+    }
+  }
+
+  // 1. Cập nhật thông tin chung.
+  const { error: metaError } = await service
+    .from("assignments")
+    .update({
+      name: input.name,
+      description: input.description ?? "",
+      topic: input.topic ?? "",
+      start_at: input.startAt ?? null,
+      due_at: input.dueAt ?? null,
+      max_score: input.maxScore,
+      ai_enabled: input.aiEnabled,
+      hints_enabled: input.hintsEnabled,
+      max_hint_level: input.maxHintLevel,
+      show_solution_after_submit: input.showSolutionAfterSubmit,
+      max_attempts: input.maxAttempts,
+      allow_edit_after_feedback: input.allowEditAfterFeedback,
+      answer_open_at: input.answerOpenAt ?? null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", assignmentId);
+  if (metaError) {
+    return { ok: false, error: `Không lưu được bài tập: ${metaError.message}` };
+  }
+
+  // 2. Xóa các câu hỏi bị loại bỏ (chưa có bài làm — đã kiểm tra ở trên).
+  const staleIds = existing
+    .map((question) => question.id)
+    .filter((id) => !incomingIds.has(id));
+  if (staleIds.length > 0) {
+    await service.from("questions").delete().in("id", staleIds);
+  }
+
+  // 3. Thêm mới / cập nhật từng câu hỏi (giữ ID để không mất phản hồi AI).
+  for (let index = 0; index < input.questions.length; index += 1) {
+    const question = input.questions[index];
+    const row = {
+      content: question.content,
+      type: question.type,
+      max_score: question.maxScore,
+      expected_answer: question.expectedAnswer ?? "",
+      reference_solution: question.referenceSolution ?? "",
+      problem_image_path: question.problemImagePath ?? null,
+      solution_image_path: question.solutionImagePath ?? null,
+      position: index + 1,
+    };
+
+    let questionId: string;
+    const existingMatch = existing.find((item) => item.id === question.id);
+    if (existingMatch && question.id) {
+      questionId = question.id;
+      const { error } = await service
+        .from("questions")
+        .update(row)
+        .eq("id", questionId);
+      if (error) {
+        return { ok: false, error: `Không lưu được câu hỏi: ${error.message}` };
+      }
+    } else {
+      const { data: created, error } = await service
+        .from("questions")
+        .insert({ ...row, assignment_id: assignmentId })
+        .select("id")
+        .single();
+      if (error || !created) {
+        return { ok: false, error: `Không lưu được câu hỏi: ${error?.message}` };
+      }
+      questionId = created.id;
+    }
+
+    // Hướng dẫn chấm (thay thế theo câu hỏi).
+    await service.from("question_rubrics").delete().eq("question_id", questionId);
+    await service.from("question_rubrics").insert({
+      question_id: questionId,
+      expected_steps: question.expectedSteps ?? "",
+      grading_guide: question.gradingGuide ?? "",
+      common_mistakes: question.commonMistakes ?? "",
+      check_method: question.checkMethod ?? "",
+    });
+
+    // Gợi ý bốn cấp (thay thế).
+    await service.from("question_hints").delete().eq("question_id", questionId);
+    const hintRows: Array<{ question_id: string; level: number; content: string }> = [];
+    for (const level of [1, 2, 3, 4]) {
+      const hintText = (question.hints?.[level] ?? "").trim();
+      if (hintText.length > 0) {
+        hintRows.push({ question_id: questionId, level, content: hintText });
+      }
+    }
+    if (hintRows.length > 0) {
+      await service.from("question_hints").insert(hintRows);
+    }
+  }
+
+  return { ok: true };
+}

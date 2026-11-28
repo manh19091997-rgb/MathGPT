@@ -345,12 +345,23 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
               <MathText text={question.content} />
             </div>
             {question.problemImagePath ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={`/api/images/${question.problemImagePath}`}
-                alt="Ảnh đề bài"
-                className="mt-2 max-h-72 w-auto rounded-2xl border border-blue-100"
-              />
+              question.problemImagePath.endsWith(".pdf") ? (
+                <a
+                  href={`/api/images/${question.problemImagePath}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 inline-block text-sm font-medium text-blue-600 hover:underline"
+                >
+                  📄 Xem file bài tập (PDF)
+                </a>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={`/api/images/${question.problemImagePath}`}
+                  alt="Ảnh đề bài"
+                  className="mt-2 max-h-72 w-auto rounded-2xl border border-blue-100"
+                />
+              )
             ) : null}
           </div>
         </section>

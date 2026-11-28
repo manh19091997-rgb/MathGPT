@@ -123,11 +123,11 @@ export const questionDraftSchema = z.object({
   hints: hintsSchema.optional(),
   problemImagePath: z
     .string()
-    .regex(/^uploads\/\d+-[0-9a-f]{16}\.(png|jpg|webp)$/, "Đường dẫn ảnh không hợp lệ")
+    .regex(/^uploads\/\d+-[0-9a-f]{16}\.(png|jpg|webp|pdf)$/, "Đường dẫn tệp không hợp lệ")
     .optional(),
   solutionImagePath: z
     .string()
-    .regex(/^uploads\/\d+-[0-9a-f]{16}\.(png|jpg|webp)$/, "Đường dẫn ảnh không hợp lệ")
+    .regex(/^uploads\/\d+-[0-9a-f]{16}\.(png|jpg|webp|pdf)$/, "Đường dẫn tệp không hợp lệ")
     .optional(),
 });
 
@@ -172,6 +172,41 @@ export const updateAssignmentSchema = z.object({
   status: z.enum(["published", "closed"], {
     message: "Trạng thái không hợp lệ",
   }),
+});
+
+/**
+ * Sửa nội dung bài tập đã tạo — câu hỏi có thể kèm ID cũ
+ * (để cập nhật tại chỗ, không mất lịch sử phản hồi AI).
+ */
+export const editAssignmentSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Tên bài tập không được để trống")
+    .max(200, "Tên bài tập tối đa 200 ký tự"),
+  description: z.string().trim().max(4000).optional(),
+  topic: z.string().trim().max(100).optional(),
+  startAt: z.string().datetime({ offset: true }).nullable().optional(),
+  dueAt: z.string().datetime({ offset: true }).nullable().optional(),
+  maxScore: z
+    .number({ message: "Tổng điểm không hợp lệ" })
+    .positive("Tổng điểm phải lớn hơn 0")
+    .max(1000),
+  aiEnabled: z.boolean(),
+  hintsEnabled: z.boolean(),
+  maxHintLevel: z
+    .number()
+    .int()
+    .min(1, "Mức gợi ý từ 1 đến 4")
+    .max(4, "Mức gợi ý từ 1 đến 4"),
+  showSolutionAfterSubmit: z.boolean(),
+  maxAttempts: z.number().int().min(1).max(20),
+  allowEditAfterFeedback: z.boolean(),
+  answerOpenAt: z.string().datetime({ offset: true }).nullable().optional(),
+  questions: z
+    .array(questionDraftSchema.extend({ id: z.string().uuid().optional() }))
+    .min(1, "Bài tập cần ít nhất một câu hỏi")
+    .max(50, "Tối đa 50 câu hỏi mỗi bài"),
 });
 
 /** Một bước giải học sinh nhập. */

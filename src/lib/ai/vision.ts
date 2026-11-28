@@ -198,6 +198,34 @@ export async function readProblemFromImage(
 }
 
 /**
+ * Đọc văn bản đề bài (trích từ file PDF đánh máy) → chuyển thành
+ * đề bài + gợi ý + lời giải mẫu như khi đọc ảnh.
+ */
+export async function readProblemFromText(
+  text: string,
+): Promise<ExtractedProblem> {
+  return chatJSON(
+    [
+      {
+        role: "system",
+        content:
+          "Bạn là trợ lý giáo viên Toán THCS Việt Nam. Nhiệm vụ: đọc văn bản đề bài toán (trích từ file PDF) và chuẩn hóa thành đề bài rõ ràng cùng dữ liệu hỗ trợ. " +
+          "Ghi công thức dưới dạng LaTeX đặt trong cặp dấu $...$ (ví dụ $3x + 5 = 20$). " +
+          "Nếu đề bài có nhiều câu, hãy tách rõ từng câu trong trường content. " +
+          "Tạo gợi ý 4 cấp: cấp 1 nhắc kiến thức, cấp 2 định hướng, cấp 3 gợi ý thao tác, cấp 4 lời giải chi tiết. " +
+          "Trả về JSON đúng cấu trúc.",
+      },
+      {
+        role: "user",
+        content: `Văn bản đề bài trích xuất được:\n\n${text}`,
+      },
+    ],
+    extractedProblemSchema,
+    PROBLEM_JSON_SCHEMA,
+  );
+}
+
+/**
  * Đọc ảnh lời giải có sẵn (viết tay/đánh máy) → chuẩn hóa thành
  * lời giải tham khảo để hướng dẫn học sinh.
  */

@@ -109,6 +109,8 @@ export type AssignmentStatus = "draft" | "published" | "closed";
 export interface QuestionDraft {
   /** ID tạm thời phía trình duyệt (không phải ID cơ sở dữ liệu). */
   id: string;
+  /** ID thật trong cơ sở dữ liệu (chỉ có khi sửa bài tập đã lưu). */
+  dbId?: string;
   /** Nội dung đề bài. */
   content: string;
   /** Loại câu hỏi. */

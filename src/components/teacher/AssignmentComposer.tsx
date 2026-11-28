@@ -70,31 +70,62 @@ interface ClassOption {
 interface AssignmentComposerProps {
   /** Các lớp của giáo viên để chọn "lớp áp dụng". */
   classes: readonly ClassOption[];
+  /** Khi sửa bài tập: ID bài tập và dữ liệu hiện có. */
+  assignmentId?: string;
+  initial?: {
+    name: string;
+    description: string;
+    topic: string;
+    startAt: string | null;
+    dueAt: string | null;
+    maxScore: number;
+    support: SupportConfig;
+    questions: QuestionDraft[];
+    className: string;
+  };
+}
+
+/** Đổi ISO → giá trị cho ô datetime-local. */
+function isoToLocalInput(iso: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /**
- * Trình soạn thảo bài tập — hoạt động thật (Giai đoạn 3):
- * nhập liệu, thêm / xóa câu hỏi, xem trước, lưu bản nháp,
- * duyệt và xuất bản (giao bài cho lớp).
+ * Trình soạn thảo bài tập — hoạt động thật (Giai đoạn 3–9):
+ * nhập liệu, thêm / xóa câu hỏi, dán ảnh trực tiếp (Ctrl+V),
+ * xem trước, lưu bản nháp, duyệt và xuất bản, SỬA bài tập đã tạo.
  *
- * AI không tham gia tạo nội dung ở giai đoạn này — nút "AI tạo
- * bản nháp" sẽ kích hoạt ở Giai đoạn 5.
+ * AI không tham gia tạo nội dung tự động — nút "AI tạo bản nháp"
+ * và các tính năng AI đọc ảnh/tạo lời giải giúp giáo viên soạn nhanh,
+ * giáo viên luôn là người duyệt cuối cùng.
  */
 export default function AssignmentComposer({
   classes,
+  assignmentId,
+  initial,
 }: AssignmentComposerProps) {
   const router = useRouter();
-  const [classId, setClassId] = useState(classes[0]?.id ?? "");
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [topic, setTopic] = useState("");
-  const [startAt, setStartAt] = useState("");
-  const [dueAt, setDueAt] = useState("");
-  const [maxScore, setMaxScore] = useState(10);
-  const [support, setSupport] = useState<SupportConfig>(createDefaultSupport);
-  const [questions, setQuestions] = useState<QuestionDraft[]>(() => [
-    createEmptyQuestion(),
-  ]);
+  const isEditing = Boolean(assignmentId);
+  const [classId, setClassId] = useState(
+    initial ? (classes.find((c) => c.name === initial.className)?.id ?? classes[0]?.id ?? "") : (classes[0]?.id ?? ""),
+  );
+  const [name, setName] = useState(initial?.name ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [topic, setTopic] = useState(initial?.topic ?? "");
+  const [startAt, setStartAt] = useState(isoToLocalInput(initial?.startAt ?? null));
+  const [dueAt, setDueAt] = useState(isoToLocalInput(initial?.dueAt ?? null));
+  const [maxScore, setMaxScore] = useState(initial?.maxScore ?? 10);
+  const [support, setSupport] = useState<SupportConfig>(
+    initial?.support ?? createDefaultSupport(),
+  );
+  const [questions, setQuestions] = useState<QuestionDraft[]>(() =>
+    initial?.questions && initial.questions.length > 0
+      ? initial.questions
+      : [createEmptyQuestion()],
+  );
   const [showPreview, setShowPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -124,6 +155,47 @@ export default function AssignmentComposer({
   const addQuestion = () => {
     const next = createEmptyQuestion();
     setQuestions((previous) => [...previous, next]);
+  };
+
+  /** Dán ảnh trực tiếp (Ctrl+V) vào ô đề bài — tự tải lên và gắn vào câu hỏi. */
+  const handlePasteImage = async (
+    questionId: string,
+    event: React.ClipboardEvent,
+  ) => {
+    const items = event.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (!file) continue;
+        event.preventDefault();
+        setAiMessage({ qid: questionId, text: "Đang tải ảnh vừa dán…" });
+        try {
+          const form = new FormData();
+          form.append("image", file);
+          const response = await fetch("/api/teacher/uploads", {
+            method: "POST",
+            body: form,
+          });
+          const data = await response.json().catch(() => null);
+          if (!response.ok) {
+            setAiMessage({
+              qid: questionId,
+              text: data?.error?.message ?? "Không tải được ảnh vừa dán.",
+            });
+            return;
+          }
+          updateQuestion(questionId, { problemImagePath: data.path });
+          setAiMessage({
+            qid: questionId,
+            text: "Đã dán ảnh vào đề bài! Bấm \"AI đọc ảnh đề bài\" nếu muốn AI tự điền.",
+          });
+        } catch {
+          setAiMessage({ qid: questionId, text: "Không tải được ảnh vừa dán." });
+        }
+        return;
+      }
+    }
   };
 
   const removeQuestion = (id: string) => {
@@ -226,48 +298,59 @@ export default function AssignmentComposer({
 
     setBusy(true);
     try {
-      const response = await fetch("/api/teacher/assignments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          classId,
-          name: name.trim(),
-          description: description.trim() || undefined,
-          topic: topic.trim() || undefined,
-          startAt: startAt ? new Date(startAt).toISOString() : null,
-          dueAt: dueAt ? new Date(dueAt).toISOString() : null,
-          maxScore,
-          status,
-          aiEnabled: support.aiEnabled,
-          hintsEnabled: support.hintsEnabled,
-          maxHintLevel: support.maxHintLevel,
-          showSolutionAfterSubmit: support.showSolutionAfterSubmit,
-          maxAttempts: support.maxAttempts,
-          allowEditAfterFeedback: support.allowEditAfterFeedback,
-          answerOpenAt: support.answerOpenAt
-            ? new Date(support.answerOpenAt).toISOString()
-            : null,
-          questions: filledQuestions.map((q) => ({
-            content: q.content.trim(),
-            type: q.type,
-            maxScore: q.maxScore,
-            expectedAnswer: q.expectedAnswer.trim() || undefined,
-            referenceSolution: q.referenceSolution.trim() || undefined,
-            gradingGuide: q.gradingGuide.trim() || undefined,
-            commonMistakes: q.commonMistakes.trim() || undefined,
-            expectedSteps: q.expectedSteps.trim() || undefined,
-            checkMethod: q.checkMethod.trim() || undefined,
-            hints: {
-              1: q.hints[1]?.trim() || undefined,
-              2: q.hints[2]?.trim() || undefined,
-              3: q.hints[3]?.trim() || undefined,
-              4: q.hints[4]?.trim() || undefined,
-            },
-            problemImagePath: q.problemImagePath ?? undefined,
-            solutionImagePath: q.solutionImagePath ?? undefined,
-          })),
-        }),
-      });
+      const payload = {
+        name: name.trim(),
+        description: description.trim() || undefined,
+        topic: topic.trim() || undefined,
+        startAt: startAt ? new Date(startAt).toISOString() : null,
+        dueAt: dueAt ? new Date(dueAt).toISOString() : null,
+        maxScore,
+        aiEnabled: support.aiEnabled,
+        hintsEnabled: support.hintsEnabled,
+        maxHintLevel: support.maxHintLevel,
+        showSolutionAfterSubmit: support.showSolutionAfterSubmit,
+        maxAttempts: support.maxAttempts,
+        allowEditAfterFeedback: support.allowEditAfterFeedback,
+        answerOpenAt: support.answerOpenAt
+          ? new Date(support.answerOpenAt).toISOString()
+          : null,
+        questions: filledQuestions.map((q) => ({
+          id: q.dbId,
+          content: q.content.trim(),
+          type: q.type,
+          maxScore: q.maxScore,
+          expectedAnswer: q.expectedAnswer.trim() || undefined,
+          referenceSolution: q.referenceSolution.trim() || undefined,
+          gradingGuide: q.gradingGuide.trim() || undefined,
+          commonMistakes: q.commonMistakes.trim() || undefined,
+          expectedSteps: q.expectedSteps.trim() || undefined,
+          checkMethod: q.checkMethod.trim() || undefined,
+          hints: {
+            1: q.hints[1]?.trim() || undefined,
+            2: q.hints[2]?.trim() || undefined,
+            3: q.hints[3]?.trim() || undefined,
+            4: q.hints[4]?.trim() || undefined,
+          },
+          problemImagePath: q.problemImagePath ?? undefined,
+          solutionImagePath: q.solutionImagePath ?? undefined,
+        })),
+      };
+
+      const response = isEditing
+        ? await fetch(`/api/teacher/assignments/${assignmentId}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+        : await fetch("/api/teacher/assignments", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...payload,
+              classId,
+              status,
+            }),
+          });
       const data = await response.json().catch(() => null);
 
       if (!response.ok) {
@@ -275,7 +358,9 @@ export default function AssignmentComposer({
         return;
       }
 
-      router.push(`/assignments/${data.assignment.id}`);
+      router.push(
+        `/assignments/${isEditing ? assignmentId : data.assignment.id}`,
+      );
       router.refresh();
     } finally {
       setBusy(false);
@@ -556,7 +641,8 @@ export default function AssignmentComposer({
                 onChange={(event) =>
                   updateQuestion(question.id, { content: event.target.value })
                 }
-                placeholder="Nhập đề bài vào đây"
+                onPaste={(event) => handlePasteImage(question.id, event)}
+                placeholder="Nhập đề bài vào đây — hoặc dán ảnh (Ctrl+V) trực tiếp vào ô này"
                 rows={3}
                 maxLength={8000}
                 className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
@@ -818,22 +904,35 @@ export default function AssignmentComposer({
         >
           {showPreview ? "Ẩn xem trước" : "Xem trước bài tập"}
         </button>
-        <button
-          type="button"
-          onClick={() => submit("draft")}
-          disabled={busy}
-          className="rounded-2xl border border-blue-200 bg-white px-5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
-        >
-          {busy ? "Đang lưu…" : "Lưu bản nháp"}
-        </button>
-        <button
-          type="button"
-          onClick={() => submit("published")}
-          disabled={busy}
-          className="rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          {busy ? "Đang xuất bản…" : "Duyệt và xuất bản"}
-        </button>
+        {isEditing ? (
+          <button
+            type="button"
+            onClick={() => submit("draft")}
+            disabled={busy}
+            className="rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {busy ? "Đang lưu…" : "Lưu thay đổi"}
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => submit("draft")}
+              disabled={busy}
+              className="rounded-2xl border border-blue-200 bg-white px-5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+            >
+              {busy ? "Đang lưu…" : "Lưu bản nháp"}
+            </button>
+            <button
+              type="button"
+              onClick={() => submit("published")}
+              disabled={busy}
+              className="rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {busy ? "Đang xuất bản…" : "Duyệt và xuất bản"}
+            </button>
+          </>
+        )}
         <button
           type="button"
           disabled

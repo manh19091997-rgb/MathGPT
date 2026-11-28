@@ -4,12 +4,14 @@ import { jsonError, jsonOk } from "@/lib/api";
 import { getCurrentTeacher } from "@/lib/auth/teacher";
 import {
   readProblemFromImage,
+  readProblemFromText,
   readSolutionFromImage,
 } from "@/lib/ai/vision";
+import { extractPdfText } from "@/lib/pdf";
 import { getImage } from "@/lib/storage";
 
 /**
- * AI đọc ảnh bài tập / ảnh lời giải của giáo viên.
+ * AI đọc ảnh/PDF bài tập hoặc ảnh lời giải của giáo viên.
  * POST /api/teacher/ai/extract
  * Body: { path, mode: "problem" | "solution", problemContent? }
  *
@@ -37,11 +39,24 @@ export async function POST(request: Request) {
 
   const image = await getImage(parsed.data.path);
   if (!image) {
-    return jsonError(404, "not_found", "Không tìm thấy ảnh này.");
+    return jsonError(404, "not_found", "Không tìm thấy tệp này.");
   }
 
   try {
     if (parsed.data.mode === "problem") {
+      // PDF đánh máy → trích văn bản rồi chuẩn hóa; ảnh → AI thị giác.
+      if (image.contentType === "application/pdf") {
+        const text = await extractPdfText(image.buffer);
+        if (!text) {
+          return jsonError(
+            422,
+            "no_text",
+            "Không đọc được văn bản trong PDF (có thể là bản ảnh chụp) — hãy dùng ảnh PNG/JPG để AI đọc bằng thị giác.",
+          );
+        }
+        const result = await readProblemFromText(text);
+        return jsonOk({ problem: result });
+      }
       const result = await readProblemFromImage(image.buffer, image.contentType);
       return jsonOk({ problem: result });
     }
@@ -56,8 +71,8 @@ export async function POST(request: Request) {
       500,
       "ai_failed",
       error instanceof Error
-        ? `AI không đọc được ảnh: ${error.message}`
-        : "AI không đọc được ảnh.",
+        ? `AI không đọc được tệp: ${error.message}`
+        : "AI không đọc được tệp.",
     );
   }
 }

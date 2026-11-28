@@ -60,7 +60,7 @@ export default function ImageField({
         <input
           ref={inputRef}
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          accept="image/png,image/jpeg,image/webp,application/pdf"
           className="hidden"
           onChange={(event) => handleFile(event.target.files?.[0])}
         />
@@ -70,7 +70,7 @@ export default function ImageField({
           disabled={busy}
           className="rounded-full border border-blue-200 bg-white px-3 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
         >
-          {busy ? "Đang tải…" : path ? "Đổi ảnh" : "Tải ảnh lên"}
+          {busy ? "Đang tải…" : path ? "Đổi tệp" : "Tải ảnh/PDF lên"}
         </button>
         {path ? (
           <button
@@ -104,12 +104,23 @@ export default function ImageField({
       </div>
 
       {path ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={`/api/images/${path}`}
-          alt={label}
-          className="max-h-48 w-auto rounded-2xl border border-blue-100"
-        />
+        path.endsWith(".pdf") ? (
+          <a
+            href={`/api/images/${path}`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm font-medium text-blue-600 hover:underline"
+          >
+            📄 Xem tệp PDF đã tải lên
+          </a>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={`/api/images/${path}`}
+            alt={label}
+            className="max-h-48 w-auto rounded-2xl border border-blue-100"
+          />
+        )
       ) : null}
 
       {error ? (

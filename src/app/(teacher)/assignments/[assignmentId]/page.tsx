@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import {
   CloseAssignmentButton,
   DeleteAssignmentButton,
+  DuplicateAssignmentButton,
   PublishAssignmentButton,
 } from "@/components/teacher/AssignmentActions";
 import MathText from "@/components/ui/MathText";
@@ -83,6 +84,13 @@ async function AssignmentDetailView({
           >
             Xem báo cáo →
           </Link>
+          <Link
+            href={`/assignments/${assignment.id}/edit`}
+            className="rounded-2xl border border-blue-200 bg-white px-5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+          >
+            Sửa bài tập
+          </Link>
+          <DuplicateAssignmentButton assignmentId={assignment.id} />
           {assignment.status === "draft" ? (
             <>
               <PublishAssignmentButton assignmentId={assignment.id} />
@@ -164,20 +172,42 @@ async function AssignmentDetailView({
               <MathText text={question.content} />
             </div>
             {question.problemImagePath ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={`/api/images/${question.problemImagePath}`}
-                alt="Ảnh đề bài"
-                className="max-h-72 w-auto rounded-2xl border border-blue-100"
-              />
+              question.problemImagePath.endsWith(".pdf") ? (
+                <a
+                  href={`/api/images/${question.problemImagePath}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sm font-medium text-blue-600 hover:underline"
+                >
+                  📄 File đề bài (PDF)
+                </a>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={`/api/images/${question.problemImagePath}`}
+                  alt="Ảnh đề bài"
+                  className="max-h-72 w-auto rounded-2xl border border-blue-100"
+                />
+              )
             ) : null}
             {question.solutionImagePath ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={`/api/images/${question.solutionImagePath}`}
-                alt="Ảnh lời giải"
-                className="max-h-72 w-auto rounded-2xl border border-blue-100"
-              />
+              question.solutionImagePath.endsWith(".pdf") ? (
+                <a
+                  href={`/api/images/${question.solutionImagePath}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sm font-medium text-blue-600 hover:underline"
+                >
+                  📄 File lời giải (PDF)
+                </a>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={`/api/images/${question.solutionImagePath}`}
+                  alt="Ảnh lời giải"
+                  className="max-h-72 w-auto rounded-2xl border border-blue-100"
+                />
+              )
             ) : null}
 
             <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
