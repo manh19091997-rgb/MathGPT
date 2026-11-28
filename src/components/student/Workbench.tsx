@@ -367,21 +367,31 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
             </div>
             {question.problemImagePath ? (
               question.problemImagePath.endsWith(".pdf") ? (
-                <a
-                  href={`/api/images/${question.problemImagePath}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-2 inline-block text-sm font-medium text-blue-600 hover:underline"
-                >
-                  📄 Xem file bài tập (PDF)
-                </a>
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-xs font-medium text-blue-600">
+                    📄 Xem file bài tập gốc
+                  </summary>
+                  <a
+                    href={`/api/images/${question.problemImagePath}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-block text-sm text-blue-600 hover:underline"
+                  >
+                    Mở file PDF trong tab mới
+                  </a>
+                </details>
               ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={`/api/images/${question.problemImagePath}`}
-                  alt="Ảnh đề bài"
-                  className="mt-2 max-h-72 w-auto rounded-2xl border border-blue-100"
-                />
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-xs font-medium text-blue-600">
+                    📎 Xem ảnh đề bài gốc
+                  </summary>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/api/images/${question.problemImagePath}`}
+                    alt="Ảnh đề bài"
+                    className="mt-2 max-h-72 w-auto rounded-2xl border border-blue-100"
+                  />
+                </details>
               )
             ) : null}
           </div>
