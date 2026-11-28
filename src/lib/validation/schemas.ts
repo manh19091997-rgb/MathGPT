@@ -264,3 +264,22 @@ export const gradeSubmissionSchema = z.object({
     .max(1000, "Điểm quá lớn"),
   note: z.string().trim().max(2000).optional(),
 });
+
+/** Chat hỏi đáp trực tiếp với gia sư AI. */
+export const tutorChatSchema = z.object({
+  questionId: z.string().uuid("Câu hỏi không hợp lệ"),
+  message: z
+    .string()
+    .trim()
+    .min(1, "Em chưa nhập câu hỏi")
+    .max(1000, "Câu hỏi tối đa 1000 ký tự"),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(["student", "tutor"]),
+        content: z.string().max(2000),
+      }),
+    )
+    .max(20)
+    .optional(),
+});

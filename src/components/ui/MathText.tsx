@@ -23,7 +23,8 @@ function escapeHtml(text: string): string {
 }
 
 /** Tách văn bản thành các đoạn văn bản thường và công thức. */
-const MATH_SPLIT_REGEX = /(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g;
+const MATH_SPLIT_REGEX =
+  /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$\n]+?\$)/g;
 
 /** Biến đổi văn bản (có $...$) thành HTML hiển thị. */
 export function renderMathText(text: string): string {
@@ -36,14 +37,22 @@ export function renderMathText(text: string): string {
 
       // Công thức block $$...$$
       if (segment.startsWith("$$") && segment.endsWith("$$")) {
-        const latex = segment.slice(2, -2).trim();
-        return renderKatex(latex, true);
+        return renderKatex(segment.slice(2, -2).trim(), true);
+      }
+
+      // Công thức block \[...\]
+      if (segment.startsWith("\\[") && segment.endsWith("\\]")) {
+        return renderKatex(segment.slice(2, -2).trim(), true);
+      }
+
+      // Công thức inline \(...\)
+      if (segment.startsWith("\\(") && segment.endsWith("\\)")) {
+        return renderKatex(segment.slice(2, -2).trim(), false);
       }
 
       // Công thức inline $...$
       if (segment.startsWith("$") && segment.endsWith("$") && segment.length > 2) {
-        const latex = segment.slice(1, -1).trim();
-        return renderKatex(latex, false);
+        return renderKatex(segment.slice(1, -1).trim(), false);
       }
 
       // Văn bản thường (xuống dòng thành <br/> cho dễ đọc).

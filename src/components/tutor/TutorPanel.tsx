@@ -1,5 +1,9 @@
 "use client";
 
+"use client";
+
+import { useState } from "react";
+
 import MathText from "@/components/ui/MathText";
 import StageNotice from "@/components/ui/StageNotice";
 import {
@@ -60,6 +64,19 @@ interface TutorPanelProps {
   onRequestHint: (level: number) => void;
   /** Nội dung gợi ý vừa nhận (nếu có). */
   hintResponse: { level: number; content: string } | null;
+  /** Chat hỏi đáp trực tiếp với AI. */
+  onChat: (
+    message: string,
+    history: Array<{ role: "student" | "tutor"; content: string }>,
+  ) => Promise<string>;
+  /** Cho phép chat (tùy chọn cấu hình của giáo viên). */
+  chatEnabled: boolean;
+}
+
+/** Một tin nhắn trong khung chat với gia sư. */
+interface ChatEntry {
+  role: "student" | "tutor";
+  content: string;
 }
 
 /**
@@ -80,7 +97,30 @@ export default function TutorPanel({
   onAnalyzeLatestStep,
   onRequestHint,
   hintResponse,
+  onChat,
+  chatEnabled,
 }: TutorPanelProps) {
+  const [chatLog, setChatLog] = useState<ChatEntry[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+
+  const sendChat = async () => {
+    const message = chatInput.trim();
+    if (message.length === 0 || chatBusy) return;
+    setChatError(null);
+    setChatBusy(true);
+    setChatLog((previous) => [...previous, { role: "student", content: message }]);
+    setChatInput("");
+    try {
+      const answer = await onChat(message, chatLog);
+      setChatLog((previous) => [...previous, { role: "tutor", content: answer }]);
+    } catch {
+      setChatError("Thầy/cô đang bận, em thử lại sau nhé.");
+    } finally {
+      setChatBusy(false);
+    }
+  };
   return (
     <section
       aria-label="Gia sư AI"
@@ -231,6 +271,80 @@ export default function TutorPanel({
               </div>
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {/* ===== Chat hỏi đáp trực tiếp với AI ===== */}
+      {!readOnly ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-2 border-t border-blue-100 pt-3">
+          <p className="text-sm font-medium text-blue-900">
+            Hỏi đáp trực tiếp với thầy/cô AI
+          </p>
+
+          {chatLog.length > 0 ? (
+            <div className="flex max-h-72 flex-col gap-2 overflow-y-auto rounded-2xl border border-blue-100 bg-blue-50/30 px-3 py-3">
+              {chatLog.map((entry, index) => (
+                <div
+                  key={index}
+                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed ${
+                    entry.role === "student"
+                      ? "self-end bg-blue-600 text-white"
+                      : "self-start border border-blue-100 bg-white text-blue-950"
+                  }`}
+                >
+                  <MathText text={entry.content} />
+                </div>
+              ))}
+              {chatBusy ? (
+                <div className="self-start rounded-2xl border border-blue-100 bg-white px-3 py-2 text-sm text-blue-600">
+                  Thầy/cô đang suy nghĩ…
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-xs text-blue-500">
+              Em có thể hỏi trực tiếp: &ldquo;Vì sao em sai?&rdquo;,
+              &ldquo;Bước tiếp theo nên làm gì?&rdquo;,
+              &ldquo;Giải thích lại quy tắc chuyển vế nhé&rdquo;…
+            </p>
+          )}
+
+          {chatError ? (
+            <p role="alert" className="text-xs text-red-600">
+              {chatError}
+            </p>
+          ) : null}
+
+          {chatEnabled ? (
+            <div className="flex items-end gap-2">
+              <textarea
+                value={chatInput}
+                onChange={(event) => setChatInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    sendChat();
+                  }
+                }}
+                placeholder="Nhập câu hỏi cho thầy/cô AI…"
+                rows={2}
+                maxLength={1000}
+                className="flex-1 resize-none rounded-2xl border border-blue-200 bg-white px-3 py-2 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={sendChat}
+                disabled={chatBusy || chatInput.trim().length === 0}
+                className="rounded-2xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {chatBusy ? "…" : "Gửi"}
+              </button>
+            </div>
+          ) : (
+            <p className="text-xs text-blue-500">
+              Giáo viên chưa bật hỏi đáp AI cho bài tập này.
+            </p>
+          )}
         </div>
       ) : null}
     </section>

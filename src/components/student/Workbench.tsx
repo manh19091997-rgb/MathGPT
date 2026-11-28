@@ -192,6 +192,27 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
     }
   };
 
+  /** Chat hỏi đáp trực tiếp với gia sư AI. */
+  const chatWithAI = async (
+    message: string,
+    history: Array<{ role: "student" | "tutor"; content: string }>,
+  ): Promise<string> => {
+    const response = await fetch(`/api/student/tutor/${assignment.id}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        questionId: question.id,
+        message,
+        history: history.slice(-12),
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(data?.error?.message ?? "Không gửi được câu hỏi.");
+    }
+    return String(data.answer ?? "");
+  };
+
   const saveProgress = async () => {
     setError(null);
     setMessage(null);
@@ -520,6 +541,8 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
             }}
             onRequestHint={requestHint}
             hintResponse={hintResponse}
+            onChat={chatWithAI}
+            chatEnabled={assignment.aiEnabled}
           />
         </div>
       </div>

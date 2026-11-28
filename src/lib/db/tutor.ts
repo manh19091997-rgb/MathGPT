@@ -17,6 +17,7 @@ export interface TutorQuestionContext {
   gradingGuide: string;
   commonMistakes: string;
   hints: Record<number, string>;
+  aiEnabled: boolean;
   hintsEnabled: boolean;
   maxHintLevel: number;
   showSolutionAfterSubmit: boolean;
@@ -38,7 +39,7 @@ export async function getTutorContext(
   const { data: assignment } = await service
     .from("assignments")
     .select(
-      "id, class_id, hints_enabled, max_hint_level, show_solution_after_submit, answer_open_at, questions!inner(id, content, expected_answer, reference_solution, question_rubrics(grading_guide, common_mistakes), question_hints(level, content))",
+      "id, class_id, ai_enabled, hints_enabled, max_hint_level, show_solution_after_submit, answer_open_at, questions!inner(id, content, expected_answer, reference_solution, question_rubrics(grading_guide, common_mistakes), question_hints(level, content))",
     )
     .eq("id", assignmentId)
     .eq("class_id", student.classId)
@@ -77,6 +78,7 @@ export async function getTutorContext(
     gradingGuide: rubric?.grading_guide ?? "",
     commonMistakes: rubric?.common_mistakes ?? "",
     hints,
+    aiEnabled: assignment.ai_enabled,
     hintsEnabled: assignment.hints_enabled,
     maxHintLevel: assignment.max_hint_level,
     showSolutionAfterSubmit: assignment.show_solution_after_submit,

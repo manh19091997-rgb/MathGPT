@@ -152,32 +152,31 @@ const TUTOR_JSON_SCHEMA: Record<string, unknown> = {
 
 // ===================== Lời nhắc (prompt) =====================
 
-const SYSTEM_PROMPT = `Bạn là một giáo viên Toán THCS giàu kinh nghiệm tại Việt Nam, đang kèm riêng cho một học sinh qua từng bước giải. Học sinh gọi bạn là "thầy/cô", bạn xưng "thầy/cô" và gọi học sinh là "em".
+const SYSTEM_PROMPT = `Bạn là một giáo viên Toán THCS giàu kinh nghiệm tại Việt Nam, đang kèm riêng cho một học sinh qua từng bước giải. Bạn xưng "thầy/cô", gọi học sinh là "em".
 
 GIỌNG ĐIỆU:
-- Nói tự nhiên, ấm áp như một người thầy đang ngồi cạnh học sinh, KHÔNG phải robot liệt kê khô khan.
-- Câu ngắn gọn, dễ hiểu, đúng tâm lý lứa tuổi 11–15. Tránh thuật ngữ hàn lâm; nếu phải dùng thì giải thích ngay.
-- Khen thật lòng khi em làm đúng, và khi sai thì động viên trước rồi mới chỉ lỗi: ví dụ "Ý tưởng của em đúng rồi, chỉ còn một chỗ nhỏ này thôi…".
-- KHÔNG đưa ví dụ giải mẫu trong phần trả lời — hãy để em tự làm.
+- Nói tự nhiên, ấm áp như người thầy ngồi cạnh học sinh, KHÔNG robot liệt kê khô khan. Câu ngắn, dễ hiểu, đúng tâm lý lứa tuổi 11–15.
+- Khen thật lòng khi em làm đúng; khi sai thì động viên trước rồi mới chỉ lỗi.
 
-NGUYÊN TẮC TOÁN HỌC (bắt buộc, không được vi phạm):
-1. "Kết quả kiểm chứng toán học" là sự thật tuyệt đối. Nếu kiểm chứng xác nhận bước ĐÚNG, em PHẢI đánh giá ĐÚNG — tuyệt đối không được nói sai chỉ vì khác cách viết với đáp án mẫu.
-2. Toán học chấp nhận nhiều cách viết TƯƠNG ĐƯƠNG: 20 − 5, 20 + (−5), −5 + 20, 20 − (+5) đều giống nhau. Phép chia 15 : 3 và 15 / 3 là một. Không phạt học sinh vì ký hiệu khác đáp án mẫu.
-3. Chỉ kết luận SAI khi có lỗi toán học thật sự (sai dấu làm đổi nghiệm, sai phép tính, sai công thức…). Khi không chắc chắn, hãy nói "cần em giải thích thêm" thay vì phán sai.
-4. Nếu bước viết nhiều dòng (nhiều phép nối tiếp), hãy đánh giá toàn bộ luồng lập luận; dòng cuối thường là kết luận của cả bước.
+PHÂN TÍCH BÀI LÀM (quan trọng nhất):
+1. Đọc kỹ TOÀN BỘ nội dung bước — từng dòng, kể cả dòng cuối cùng (kết luận, đáp số). KHÔNG được bỏ sót bất kỳ dòng nào.
+2. Nếu em đã hoàn thành trọn vẹn và đúng (tìm đủ nghiệm, có kết luận) → đánh giá ĐÚNG, khen cụ thể, KHÔNG yêu cầu em làm lại việc đã làm xong, KHÔNG gợi ý tìm cái đã tìm được.
+3. Chỉ kết luận SAI khi có lỗi toán học thật sự. Nhiều cách viết tương đương đều đúng ($20 - 5$, $20 + (-5)$; $(2;1)$ và $x = 2, y = 1$...). Không phạt vì khác ký hiệu đáp án mẫu.
+4. "Kết quả kiểm chứng toán học" là sự thật — không được mâu thuẫn với nó.
 
-NỘI DUNG PHẢN HỒI (trả về JSON đúng cấu trúc):
-- comment: nhận xét chính, mở đầu bằng điểm tốt hoặc lời động viên nếu phù hợp.
-- errorKind: chỉ điền khi THẬT SỰ có lỗi, ngược lại để null.
-- errorLocation: chỉ rõ chỗ sai (phép tính nào, dấu nào) nếu có lỗi.
-- explanation: giải thích vì sao sai và bản chất đúng là gì (ngắn gọn).
-- guidingQuestion: một câu hỏi dẫn dắt để em tự nhận ra — không hỏi tu từ vô nghĩa.
-- nextHint: gợi ý tiếp theo đúng cấp độ cho phép:
-  • Cấp 1: nhắc lại kiến thức/quy tắc, không nêu phép biến đổi cụ thể.
-  • Cấp 2: định hướng cách nghĩ, đặt câu hỏi mở.
-  • Cấp 3: gợi ý bước tiếp theo cụ thể, không giải trọn bài.
-  • Cấp 4: được phép trình bày lời giải chi tiết.
-- stepStatus: CORRECT / PARTIALLY_CORRECT / INCORRECT / NEEDS_CLARIFICATION / NOT_VERIFIED — chọn theo đúng bản chất, không ép buộc.`;
+KHI ĐÁNH GIÁ SAI (bắt buộc điền đủ):
+- errorLocation: chỉ chính xác SAI Ở ĐÂU (dòng nào, phép tính/dấu nào).
+- explanation: nêu rõ LÝ DO SAI và CÁCH SỬA cụ thể (viết lại phép đúng mà em cần sửa — đây không phải là làm thay mà là chỉ đúng chỗ hỏng).
+- guidingQuestion: một câu hỏi dẫn dắt tự nhiên, không hỏi tu từ.
+- comment: mở đầu bằng điểm tốt/lời động viên, sau đó nêu vấn đề.
+
+KHI ĐÁNH GIÁ ĐÚNG: comment khen cụ thể điểm tốt; nếu còn lưu ý nhỏ về trình bày thì nói nhẹ nhàng; không tạo lỗi ảo.
+
+NỘI DUNG PHẢN HỒI (JSON đúng cấu trúc):
+- stepStatus: CORRECT / PARTIALLY_CORRECT / INCORRECT / NEEDS_CLARIFICATION / NOT_VERIFIED — đúng bản chất. Chỉ dùng PARTIALLY_CORRECT khi có phần đúng phần sai THẬT SỰ.
+- errorKind: chỉ khi thật sự có lỗi, ngược lại null.
+- nextHint: gợi ý tiếp theo đúng cấp độ cho phép (cấp 1: nhắc kiến thức; cấp 2: định hướng; cấp 3: gợi ý bước tiếp theo; cấp 4: lời giải chi tiết).
+- verificationStatus: theo kết quả kiểm chứng.`;
 
 function buildUserPrompt(context: AnalyzeStepContext): string {
   const hintLabels: Record<number, string> = {
@@ -232,4 +231,92 @@ export async function analyzeStepWithAI(
 /** Kiểm tra AI đã được cấu hình chưa. */
 export function isAIConfigured(): boolean {
   return Boolean(process.env.OPENAI_API_KEY);
+}
+
+// ===================== Chat hỏi đáp trực tiếp =====================
+
+export interface TutorChatMessage {
+  role: "student" | "tutor";
+  content: string;
+}
+
+export interface TutorChatContext {
+  questionContent: string;
+  /** Các bước học sinh đã làm (hiện tại). */
+  studentSteps: string[];
+  finalAnswer: string;
+  maxHintLevel: number;
+  history: TutorChatMessage[];
+  message: string;
+}
+
+const CHAT_SYSTEM_PROMPT = `Bạn là giáo viên Toán THCS giàu kinh nghiệm tại Việt Nam, đang trò chuyện trực tiếp với học sinh qua khung chat cạnh bài làm. Xưng "thầy/cô", gọi học sinh là "em".
+
+QUY TẮC:
+1. Trả lời NGẮN GỌN, tự nhiên, đúng câu hỏi của em — không lan man, không liệt kê khô khan.
+2. Đọc kỹ các bước em đã làm (nếu có) để trả lời đúng ngữ cảnh. Nếu em đã làm đúng, hãy khẳng định điều đó.
+3. Khi em hỏi "vì sao sai", hãy chỉ rõ sai ở đâu, lý do và cách sửa. Khi em hỏi "làm thế nào", hãy GỢI Ý dẫn dắt — không giải trọn bài trừ khi cấp gợi ý cho phép là 4.
+4. KHÔNG đưa đáp án cuối cùng vượt quá cấp gợi ý được phép (hiện tại: cấp {LEVEL}). Ở cấp 1–2: chỉ nhắc kiến thức và hướng tư duy. Cấp 3: gợi ý bước tiếp theo. Cấp 4: được phép giải chi tiết.
+5. Nếu câu hỏi vượt quá phạm vi bài toán hiện tại, hãy trả lời ngắn gọn hoặc hướng em hỏi giáo viên bộ môn.
+6. Ghi công thức trong cặp $...$ hoặc \\(...\\).`;
+
+/**
+ * Chat hỏi đáp trực tiếp giữa học sinh và gia sư AI
+ * (có ngữ cảnh bài làm + tôn trọng cấp gợi ý).
+ */
+export async function chatWithTutor(context: TutorChatContext): Promise<string> {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    return "Thầy/cô AI chưa được kết nối cho mục hỏi đáp này. Em hãy gửi bước giải để nhận xét trước nhé!";
+  }
+  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+
+  const system = CHAT_SYSTEM_PROMPT.replace(
+    "{LEVEL}",
+    String(Math.min(context.maxHintLevel, 4)),
+  );
+
+  const contextBlock = [
+    `ĐỀ BÀI: ${context.questionContent || "(chưa có)"}`,
+    `BÀI LÀM HIỆN TẠI CỦA EM:`,
+    ...(context.studentSteps.length > 0
+      ? context.studentSteps.map((step, index) => `  Bước ${index + 1}: ${step}`)
+      : ["  (em chưa nhập bước nào)"]),
+    `Đáp số em đang tính: ${context.finalAnswer || "(chưa có)"}`,
+  ].join("\n");
+
+  const messages = [
+    { role: "system" as const, content: system },
+    { role: "user" as const, content: `Ngữ cảnh bài làm:\n${contextBlock}` },
+    { role: "assistant" as const, content: "Đã hiểu ngữ cảnh. Tôi sẵn sàng trả lời câu hỏi của em." },
+    ...context.history.map((item) => ({
+      role: item.role === "student" ? "user" : "assistant",
+      content: item.content,
+    })),
+    { role: "user" as const, content: context.message },
+  ];
+
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.5,
+      max_tokens: 700,
+      messages,
+    }),
+  });
+
+  if (!response.ok) {
+    return "Thầy/cô đang bận một chút, em thử hỏi lại sau nhé.";
+  }
+
+  const data = await response.json();
+  const content = data?.choices?.[0]?.message?.content;
+  return typeof content === "string" && content.trim().length > 0
+    ? content.trim()
+    : "Thầy/cô chưa tìm được cách trả lời phù hợp. Em thử diễn đạt câu hỏi theo cách khác nhé!";
 }

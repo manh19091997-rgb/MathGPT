@@ -39,6 +39,15 @@ describe("Hiển thị công thức toán học", () => {
     expect(html).toContain("<br/>");
   });
 
+  it("hỗ trợ \\[...\\] và \\(...\\) của LaTeX (hệ phương trình)", () => {
+    const block = renderMathText("\\[\\begin{cases} x + 4y = 6 \\\\ x + 3y = 5 \\end{cases}\\]");
+    expect(block).toContain("katex-display");
+    const inline = renderMathText("\\(x = 2\\)");
+    expect(inline).toContain("katex");
+    // Văn bản thô không còn hiển thị trực tiếp ngoài KaTeX.
+    expect(inline.indexOf("\\(")).toBe(-1);
+  });
+
   it("không vỡ giao diện khi công thức lỗi", () => {
     const html = renderMathText("$\\frac{1}{$");
     // Không throw — hiển thị dự phòng.
