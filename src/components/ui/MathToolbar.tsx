@@ -90,7 +90,23 @@ export default function MathToolbar({
 
   return (
     <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-3 py-2">
-      <div className="flex flex-wrap items-center gap-1.5">
+      {/* Hiển thị toán thật — đây là cách công thức sẽ xuất hiện */}
+      <div className="rounded-xl border border-blue-100 bg-white px-3 py-2">
+        <p className="text-[11px] font-medium text-blue-500">
+          ✨ Hiển thị cho học sinh thấy:
+        </p>
+        {previewText.trim().length > 0 ? (
+          <div className="mt-1 text-base text-blue-950">
+            <MathText text={previewText} />
+          </div>
+        ) : (
+          <p className="mt-1 text-sm italic text-blue-400">
+            Em hãy gõ nội dung bên dưới…
+          </p>
+        )}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <span className="text-xs font-medium text-blue-600">{label}:</span>
         {SYMBOLS.map((symbol) => (
           <button
@@ -104,19 +120,10 @@ export default function MathToolbar({
           </button>
         ))}
       </div>
-      {previewText.trim().length > 0 ? (
-        <div className="mt-2 rounded-xl border border-blue-100 bg-white px-3 py-2">
-          <p className="text-[11px] font-medium text-blue-500">Xem trước:</p>
-          <div className="mt-1 text-sm text-blue-950">
-            <MathText text={previewText} />
-          </div>
-        </div>
-      ) : (
-        <p className="mt-2 text-[11px] text-blue-500">
-          💡 Bấm nút để chèn công thức — hệ thống tự hiển thị đẹp. Khi đang ở
-          trong công thức, các nút chèn thêm ký hiệu vào vị trí con trỏ.
-        </p>
-      )}
+      <p className="mt-2 text-[11px] text-blue-500">
+        💡 Bấm nút để chèn công thức — hệ thống tự hiển thị đẹp. Khi đang ở
+        trong công thức, các nút chèn thêm ký hiệu vào vị trí con trỏ.
+      </p>
     </div>
   );
 }

@@ -48,6 +48,21 @@ describe("Hiển thị công thức toán học", () => {
     expect(inline.indexOf("\\(")).toBe(-1);
   });
 
+  it("TU HIEN THI cong thức gõ THIEU $...$ (nội dung cũ bị mã thô)", () => {
+    // Chuỗi hỏng thật trong ảnh phản hồi của người dùng:
+    const broken = "\\begin{cases} \\\\ \\end{cases}\\angle\\approx\\pi\\div\\frac{1}{2}";
+    const html = renderMathText(broken);
+    // Phải được render thành công thức (có KaTeX), không còn hiện mã thô.
+    expect(html).toContain("katex");
+    expect(html).not.toContain("&lt;"); // không bị escape thành văn bản
+  });
+
+  it("van giu nguyen van ban tieng Viet binh thuong", () => {
+    const html = renderMathText("Em hãy giải hệ phương trình này nhé");
+    expect(html).toContain("Em hãy giải hệ phương trình này nhé");
+    expect(html).not.toContain("katex");
+  });
+
   it("không vỡ giao diện khi công thức lỗi", () => {
     const html = renderMathText("$\\frac{1}{$");
     // Không throw — hiển thị dự phòng.

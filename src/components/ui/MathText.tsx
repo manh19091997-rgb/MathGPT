@@ -58,10 +58,37 @@ export function renderMathText(text: string): string {
         return renderKatex(segment.slice(1, -1).trim(), false);
       }
 
-      // Văn bản thường (xuống dòng thành <br/> cho dễ đọc).
-      return escapeHtml(segment).replace(/\r?\n/g, "<br/>");
+      // Văn bản thường — nhưng vẫn nhận diện đoạn có LỆNH LaTeX
+      // (ví dụ gõ thiếu $...$: \frac{1}{2}, \angle, \begin{cases}...)
+      return renderPlainSegment(segment);
     })
     .join("");
+}
+
+/**
+ * Văn bản thường có thể lẫn đoạn LaTeX chưa bọc $...$ —
+ * tự tách các "dòng toán" (có lệnh LaTeX) và hiển thị như công thức.
+ */
+function renderPlainSegment(segment: string): string {
+  // Dòng toán: các ký tự toán học ASCII + ký tự LaTeX + khoảng trắng.
+  // Chữ tiếng Việt có dấu (ữ, ế...) không thuộc bảng này nên tự tách đoạn.
+  const mathRun = /[A-Za-z0-9\\{}^_()[\].,=+\-*/:;<>|~\s]+/g;
+  let html = "";
+  let lastIndex = 0;
+
+  for (const match of segment.matchAll(mathRun)) {
+    const run = match[0];
+    const runStart = match.index ?? 0;
+    // Chỉ coi là công thức khi có lệnh LaTeX (\frac, \angle, \begin...).
+    if (/\\[a-zA-Z]+/.test(run) || /\\[\\[\]{}$]/.test(run)) {
+      html += escapeHtml(segment.slice(lastIndex, runStart));
+      html += renderKatex(run.trim(), false);
+      lastIndex = runStart + run.length;
+    }
+  }
+
+  html += escapeHtml(segment.slice(lastIndex));
+  return html.replace(/\r?\n/g, "<br/>");
 }
 
 function renderKatex(latex: string, displayMode: boolean): string {
