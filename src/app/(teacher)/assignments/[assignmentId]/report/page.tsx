@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import EmptyState from "@/components/ui/EmptyState";
+import MathText from "@/components/ui/MathText";
 import StageNotice from "@/components/ui/StageNotice";
 import { requireTeacher } from "@/lib/auth/teacher";
 import { getAssignmentReport } from "@/lib/db/reports";
@@ -174,9 +175,9 @@ async function ReportView({
           <ul className="mt-3 flex flex-col divide-y divide-blue-50">
             {report.questionStats.map((question) => (
               <li key={question.questionId} className="py-3">
-                <p className="text-sm font-medium text-blue-950">
-                  Câu {question.position}: {question.content}
-                </p>
+                <div className="text-sm font-medium text-blue-950">
+                  Câu {question.position}: <MathText text={question.content} />
+                </div>
                 <p className="mt-1 text-xs text-blue-600">
                   {question.analyzedSteps} bước đã phân tích ·{" "}
                   <strong className="text-green-700">

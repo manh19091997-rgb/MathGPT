@@ -5,6 +5,7 @@ import {
   DeleteAssignmentButton,
   PublishAssignmentButton,
 } from "@/components/teacher/AssignmentActions";
+import MathText from "@/components/ui/MathText";
 import EmptyState from "@/components/ui/EmptyState";
 import StageNotice from "@/components/ui/StageNotice";
 import { requireTeacher } from "@/lib/auth/teacher";
@@ -159,15 +160,31 @@ async function AssignmentDetailView({
             <h3 className="font-semibold text-blue-950">
               Câu {index + 1} ({question.maxScore} điểm)
             </h3>
-            <p className="whitespace-pre-wrap text-sm text-blue-900">
-              {question.content}
-            </p>
+            <div className="text-sm leading-relaxed text-blue-900">
+              <MathText text={question.content} />
+            </div>
+            {question.problemImagePath ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={`/api/images/${question.problemImagePath}`}
+                alt="Ảnh đề bài"
+                className="max-h-72 w-auto rounded-2xl border border-blue-100"
+              />
+            ) : null}
+            {question.solutionImagePath ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={`/api/images/${question.solutionImagePath}`}
+                alt="Ảnh lời giải"
+                className="max-h-72 w-auto rounded-2xl border border-blue-100"
+              />
+            ) : null}
 
             <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
               <p className="text-xs font-medium text-blue-600">Đáp án chuẩn</p>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-blue-900">
-                {question.expectedAnswer || "(chưa nhập)"}
-              </p>
+              <div className="mt-1 text-sm leading-relaxed text-blue-900">
+                <MathText text={question.expectedAnswer || "(chưa nhập)"} />
+              </div>
             </div>
 
             {question.referenceSolution ? (
@@ -175,9 +192,9 @@ async function AssignmentDetailView({
                 <p className="text-xs font-medium text-blue-600">
                   Lời giải tham khảo
                 </p>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-blue-900">
-                  {question.referenceSolution}
-                </p>
+                <div className="mt-1 text-sm leading-relaxed text-blue-900">
+                  <MathText text={question.referenceSolution} />
+                </div>
               </div>
             ) : null}
 
@@ -186,9 +203,9 @@ async function AssignmentDetailView({
                 <p className="text-xs font-medium text-blue-600">
                   Các bước giải mong đợi
                 </p>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-blue-900">
-                  {question.expectedSteps}
-                </p>
+                <div className="mt-1 text-sm leading-relaxed text-blue-900">
+                  <MathText text={question.expectedSteps} />
+                </div>
               </div>
             ) : null}
 
@@ -197,9 +214,9 @@ async function AssignmentDetailView({
                 <p className="text-xs font-medium text-blue-600">
                   Hướng dẫn chấm
                 </p>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-blue-900">
-                  {question.gradingGuide}
-                </p>
+                <div className="mt-1 text-sm leading-relaxed text-blue-900">
+                  <MathText text={question.gradingGuide} />
+                </div>
               </div>
             ) : null}
 
@@ -208,9 +225,9 @@ async function AssignmentDetailView({
                 <p className="text-xs font-medium text-amber-700">
                   Lỗi sai thường gặp
                 </p>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-amber-900">
-                  {question.commonMistakes}
-                </p>
+                <div className="mt-1 text-sm leading-relaxed text-amber-900">
+                  <MathText text={question.commonMistakes} />
+                </div>
               </div>
             ) : null}
 
@@ -219,9 +236,9 @@ async function AssignmentDetailView({
                 <p className="text-xs font-medium text-blue-600">
                   Phương pháp kiểm tra kết quả
                 </p>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-blue-900">
-                  {question.checkMethod}
-                </p>
+                <div className="mt-1 text-sm leading-relaxed text-blue-900">
+                  <MathText text={question.checkMethod} />
+                </div>
               </div>
             ) : null}
 
@@ -230,10 +247,10 @@ async function AssignmentDetailView({
                 Gợi ý bốn cấp
               </p>
               {[1, 2, 3, 4].map((level) => (
-                <p key={level} className="text-sm text-blue-800">
+                <div key={level} className="text-sm text-blue-800">
                   <strong>Cấp {level}:</strong>{" "}
-                  {question.hints[level] || "(chưa soạn)"}
-                </p>
+                  <MathText text={question.hints[level] || "(chưa soạn)"} />
+                </div>
               ))}
             </div>
           </article>

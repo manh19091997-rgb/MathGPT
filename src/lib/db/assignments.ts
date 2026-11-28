@@ -56,6 +56,8 @@ export interface QuestionWithDetails {
   expectedSteps: string;
   checkMethod: string;
   hints: Record<number, string>;
+  problemImagePath: string | null;
+  solutionImagePath: string | null;
 }
 
 export interface AssignmentDetail extends AssignmentRow {
@@ -108,6 +110,8 @@ export async function getAssignmentDetailForTeacher(
       expectedSteps: rubric?.expected_steps ?? "",
       checkMethod: rubric?.check_method ?? "",
       hints,
+      problemImagePath: q.problem_image_path ?? null,
+      solutionImagePath: q.solution_image_path ?? null,
     };
   });
   questions.sort(
@@ -166,6 +170,8 @@ export interface CreateAssignmentInput {
     expectedSteps?: string;
     checkMethod?: string;
     hints?: Record<number, string | undefined>;
+    problemImagePath?: string;
+    solutionImagePath?: string;
   }>;
 }
 
@@ -229,6 +235,8 @@ export async function createAssignmentForTeacher(
       max_score: question.maxScore,
       expected_answer: question.expectedAnswer ?? "",
       reference_solution: question.referenceSolution ?? "",
+      problem_image_path: question.problemImagePath ?? null,
+      solution_image_path: question.solutionImagePath ?? null,
     }));
 
     const { data: questions, error: questionsError } = await service

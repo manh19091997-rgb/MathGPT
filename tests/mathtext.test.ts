@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+
+import { renderMathText } from "@/components/ui/MathText";
+
+/**
+ * Kiểm thử hiển thị công thức toán học (KaTeX) — Giai đoạn 8.
+ * Quy ước: $...$ cho công thức trong dòng, $$...$$ cho block.
+ */
+
+describe("Hiển thị công thức toán học", () => {
+  it("render công thức inline $...$ thành HTML KaTeX", () => {
+    const html = renderMathText("Nghiệm $x = 5$ của phương trình");
+    expect(html).toContain("katex");
+    expect(html).toContain("Nghiệm");
+    expect(html).toContain("của phương trình");
+  });
+
+  it("render công thức block $$...$$", () => {
+    const html = renderMathText("$$3x + 5 = 20$$");
+    expect(html).toContain("katex-display");
+  });
+
+  it("hỗ trợ phân số và căn thức", () => {
+    const html = renderMathText("$\\frac{1}{2} + \\frac{1}{3} = \\frac{5}{6}$");
+    expect(html).toContain("katex");
+    const sqrt = renderMathText("$\\sqrt{9} = 3$");
+    expect(sqrt).toContain("katex");
+  });
+
+  it("ESCAPE văn bản thường (không cho phép chèn HTML nguy hiểm)", () => {
+    const html = renderMathText('<script>alert("x")</script>');
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+  });
+
+  it("giữ nguyên văn bản khi không có công thức", () => {
+    const html = renderMathText("Em làm đúng rồi\nTiếp tục nhé");
+    expect(html).toContain("Em làm đúng rồi");
+    expect(html).toContain("<br/>");
+  });
+
+  it("không vỡ giao diện khi công thức lỗi", () => {
+    const html = renderMathText("$\\frac{1}{$");
+    // Không throw — hiển thị dự phòng.
+    expect(typeof html).toBe("string");
+  });
+});

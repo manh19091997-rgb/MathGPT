@@ -121,6 +121,14 @@ export const questionDraftSchema = z.object({
   expectedSteps: z.string().trim().max(8000).optional(),
   checkMethod: z.string().trim().max(8000).optional(),
   hints: hintsSchema.optional(),
+  problemImagePath: z
+    .string()
+    .regex(/^uploads\/\d+-[0-9a-f]{16}\.(png|jpg|webp)$/, "Đường dẫn ảnh không hợp lệ")
+    .optional(),
+  solutionImagePath: z
+    .string()
+    .regex(/^uploads\/\d+-[0-9a-f]{16}\.(png|jpg|webp)$/, "Đường dẫn ảnh không hợp lệ")
+    .optional(),
 });
 
 /** Tạo bài tập mới (kèm danh sách câu hỏi). */

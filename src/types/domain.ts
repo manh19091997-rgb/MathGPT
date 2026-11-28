@@ -129,6 +129,10 @@ export interface QuestionDraft {
   checkMethod: string;
   /** Gợi ý theo bốn cấp. */
   hints: Record<HintLevel, string>;
+  /** Đường dẫn ảnh đề bài trong kho lưu trữ (null nếu không có). */
+  problemImagePath: string | null;
+  /** Đường dẫn ảnh lời giải trong kho lưu trữ (null nếu không có). */
+  solutionImagePath: string | null;
 }
 
 /** Một bước giải do học sinh nhập (Khu vực B – Bài làm). */

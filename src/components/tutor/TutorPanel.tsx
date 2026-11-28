@@ -1,5 +1,6 @@
 "use client";
 
+import MathText from "@/components/ui/MathText";
 import StageNotice from "@/components/ui/StageNotice";
 import {
   HINT_LEVELS,
@@ -123,7 +124,9 @@ export default function TutorPanel({
         <div className="flex flex-col gap-3">
           <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
             <p className="text-xs font-medium text-blue-600">Nhận xét</p>
-            <p className="mt-1 text-sm text-blue-900">{feedback.comment}</p>
+            <div className="mt-1 text-sm leading-relaxed text-blue-900">
+              <MathText text={feedback.comment} />
+            </div>
             {!aiUsed ? (
               <p className="mt-1 text-[11px] text-blue-400">
                 Phản hồi từ kiểm chứng toán học (AI chưa được kết nối).
@@ -150,16 +153,18 @@ export default function TutorPanel({
           {feedback.guidingQuestion ? (
             <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
               <p className="text-xs font-medium text-blue-600">Câu hỏi dẫn dắt</p>
-              <p className="mt-1 text-sm text-blue-900">
-                {feedback.guidingQuestion}
-              </p>
+              <div className="mt-1 text-sm leading-relaxed text-blue-900">
+                <MathText text={feedback.guidingQuestion} />
+              </div>
             </div>
           ) : null}
 
           {feedback.nextHint ? (
             <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
               <p className="text-xs font-medium text-blue-600">Gợi ý tiếp theo</p>
-              <p className="mt-1 text-sm text-blue-900">{feedback.nextHint}</p>
+              <div className="mt-1 text-sm leading-relaxed text-blue-900">
+                <MathText text={feedback.nextHint} />
+              </div>
             </div>
           ) : null}
 
@@ -221,7 +226,9 @@ export default function TutorPanel({
               <p className="text-xs font-medium text-green-700">
                 Gợi ý cấp {hintResponse.level}
               </p>
-              <p className="mt-1 text-sm text-green-900">{hintResponse.content}</p>
+              <div className="mt-1 text-sm leading-relaxed text-green-900">
+                <MathText text={hintResponse.content} />
+              </div>
             </div>
           ) : null}
         </div>

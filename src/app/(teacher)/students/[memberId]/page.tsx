@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import GradeForm from "@/components/teacher/GradeForm";
+import MathText from "@/components/ui/MathText";
 import EmptyState from "@/components/ui/EmptyState";
 import StageNotice from "@/components/ui/StageNotice";
 import { requireTeacher } from "@/lib/auth/teacher";
@@ -143,17 +144,18 @@ async function StudentView({
                 <p className="text-sm font-medium text-blue-950">
                   Câu {questionIndex + 1}: {question.content}
                 </p>
-                <p className="mt-1 text-xs text-blue-600">
+                <div className="mt-1 text-xs text-blue-600">
                   Đáp số:{" "}
-                  <strong>{question.finalAnswer || "(chưa có)"}</strong>
-                </p>
+                  <MathText text={question.finalAnswer || "(chưa có)"} />
+                </div>
 
                 <ol className="mt-3 flex flex-col gap-3">
                   {question.steps.map((step, stepIndex) => (
                     <li key={stepIndex} className="rounded-2xl bg-white px-3 py-2">
-                      <p className="text-sm text-blue-950">
-                        <strong>Bước {stepIndex + 1}:</strong> {step.content}
-                      </p>
+                      <div className="text-sm text-blue-950">
+                        <strong>Bước {stepIndex + 1}:</strong>{" "}
+                        <MathText text={step.content} />
+                      </div>
                       {step.feedbacks.map((feedback, feedbackIndex) => (
                         <div
                           key={feedbackIndex}

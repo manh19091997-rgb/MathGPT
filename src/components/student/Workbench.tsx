@@ -6,6 +6,7 @@ import { useState } from "react";
 import TutorPanel, {
   type TutorFeedbackView,
 } from "@/components/tutor/TutorPanel";
+import MathText from "@/components/ui/MathText";
 import { createLocalId } from "@/lib/localId";
 import type { StudentAssignmentView } from "@/lib/db/submissions";
 
@@ -340,9 +341,17 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
             <p className="text-xs font-medium text-blue-600">
               Câu {activeQuestion + 1} ({question.maxScore} điểm)
             </p>
-            <p className="mt-1 whitespace-pre-wrap text-sm text-blue-950">
-              {question.content}
-            </p>
+            <div className="mt-1 text-sm leading-relaxed text-blue-950">
+              <MathText text={question.content} />
+            </div>
+            {question.problemImagePath ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={`/api/images/${question.problemImagePath}`}
+                alt="Ảnh đề bài"
+                className="mt-2 max-h-72 w-auto rounded-2xl border border-blue-100"
+              />
+            ) : null}
           </div>
         </section>
 

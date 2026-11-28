@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import ImageField from "@/components/teacher/ImageField";
+import MathText from "@/components/ui/MathText";
 import StageNotice from "@/components/ui/StageNotice";
 import { createLocalId } from "@/lib/localId";
 import {
@@ -32,6 +34,8 @@ function createEmptyQuestion(): QuestionDraft {
     expectedSteps: "",
     checkMethod: "",
     hints: { 1: "", 2: "", 3: "", 4: "" },
+    problemImagePath: null,
+    solutionImagePath: null,
   };
 }
 
@@ -94,6 +98,10 @@ export default function AssignmentComposer({
   const [showPreview, setShowPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [aiMessage, setAiMessage] = useState<{
+    qid: string;
+    text: string;
+  } | null>(null);
 
   const updateQuestion = (id: string, patch: Partial<QuestionDraft>) => {
     setQuestions((previous) =>
@@ -122,6 +130,81 @@ export default function AssignmentComposer({
     setQuestions((previous) =>
       previous.length > 1 ? previous.filter((q) => q.id !== id) : previous,
     );
+  };
+
+  /** AI đọc ảnh đề bài → điền đề bài + gợi ý + lời giải mẫu. */
+  const readProblemImage = async (questionId: string, path: string) => {
+    const response = await fetch("/api/teacher/ai/extract", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path, mode: "problem" }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(data?.error?.message ?? "AI không đọc được ảnh.");
+    }
+    const p = data.problem;
+    updateQuestion(questionId, {
+      content: p.content,
+      expectedAnswer: p.expectedAnswer,
+      referenceSolution: p.referenceSolution,
+      expectedSteps: p.expectedSteps,
+      commonMistakes: p.commonMistakes,
+      hints: { 1: p.hints[1], 2: p.hints[2], 3: p.hints[3], 4: p.hints[4] },
+    });
+  };
+
+  /** AI đọc ảnh lời giải có sẵn → chuẩn hóa lời giải tham khảo. */
+  const readSolutionImage = async (questionId: string, path: string) => {
+    const question = questions.find((q) => q.id === questionId);
+    const response = await fetch("/api/teacher/ai/extract", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        path,
+        mode: "solution",
+        problemContent: question?.content ?? "",
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(data?.error?.message ?? "AI không đọc được ảnh.");
+    }
+    updateQuestion(questionId, {
+      referenceSolution: data.solution.referenceSolution,
+      expectedSteps: data.solution.expectedSteps,
+      expectedAnswer: data.solution.expectedAnswer,
+    });
+  };
+
+  /** AI tạo lời giải tự động (bản nháp) cho câu hỏi. */
+  const generateSolution = async (questionId: string) => {
+    const question = questions.find((q) => q.id === questionId);
+    if (!question || question.content.trim().length === 0) {
+      throw new Error("Cần nhập đề bài trước khi tạo lời giải.");
+    }
+    const response = await fetch("/api/teacher/ai/solution", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        content: question.content,
+        grade: classes.find((c) => c.id === classId)?.grade,
+        topic: topic.trim() || undefined,
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(data?.error?.message ?? "AI không tạo được lời giải.");
+    }
+    const s = data.solution;
+    updateQuestion(questionId, {
+      expectedAnswer: s.expectedAnswer,
+      referenceSolution: s.referenceSolution,
+      expectedSteps: s.expectedSteps,
+      gradingGuide: s.gradingGuide,
+      commonMistakes: s.commonMistakes,
+      hints: { 1: s.hints[1], 2: s.hints[2], 3: s.hints[3], 4: s.hints[4] },
+    });
   };
 
   const submit = async (status: "draft" | "published") => {
@@ -180,6 +263,8 @@ export default function AssignmentComposer({
               3: q.hints[3]?.trim() || undefined,
               4: q.hints[4]?.trim() || undefined,
             },
+            problemImagePath: q.problemImagePath ?? undefined,
+            solutionImagePath: q.solutionImagePath ?? undefined,
           })),
         }),
       });
@@ -471,12 +556,29 @@ export default function AssignmentComposer({
                 onChange={(event) =>
                   updateQuestion(question.id, { content: event.target.value })
                 }
-                placeholder="Ví dụ: Giải phương trình 3x + 5 = 20"
+                placeholder="Nhập đề bài vào đây"
                 rows={3}
                 maxLength={8000}
                 className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
               />
+              <span className="text-xs text-blue-500">
+                💡 Viết công thức giữa hai dấu <code>$...$</code> để hiển thị
+                đẹp — ví dụ <MathText text="$3x + 5 = 20$" />. Xuống dòng bằng
+                Enter.
+              </span>
             </label>
+
+            <ImageField
+              label="Ảnh đề bài (sách vở, ảnh chụp)"
+              path={question.problemImagePath}
+              onChange={(path) =>
+                updateQuestion(question.id, { problemImagePath: path })
+              }
+              aiButton={{
+                label: "AI đọc ảnh đề bài",
+                onClick: (path) => readProblemImage(question.id, path),
+              }}
+            />
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="flex flex-col gap-1.5">
@@ -525,6 +627,53 @@ export default function AssignmentComposer({
               được lưu phía máy chủ và <strong>không bao giờ</strong> gửi xuống
               trình duyệt của học sinh khi chưa được phép.
             </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  setAiMessage(null);
+                  try {
+                    await generateSolution(question.id);
+                    setAiMessage({
+                      qid: question.id,
+                      text: "AI đã tạo lời giải mẫu — thầy cô xem lại và chỉnh sửa nhé!",
+                    });
+                  } catch (error) {
+                    setAiMessage({
+                      qid: question.id,
+                      text:
+                        error instanceof Error
+                          ? error.message
+                          : "AI không tạo được lời giải.",
+                    });
+                  }
+                }}
+                className="rounded-full bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                ✨ AI tạo lời giải tự động
+              </button>
+              <span className="text-xs text-blue-500">
+                AI chỉ tạo bản nháp — thầy cô xem, sửa rồi lưu.
+              </span>
+            </div>
+            {aiMessage && aiMessage.qid === question.id ? (
+              <p role="status" className="text-xs text-blue-700">
+                {aiMessage.text}
+              </p>
+            ) : null}
+
+            <ImageField
+              label="Ảnh lời giải có sẵn (AI sẽ đọc và chuẩn hóa)"
+              path={question.solutionImagePath}
+              onChange={(path) =>
+                updateQuestion(question.id, { solutionImagePath: path })
+              }
+              aiButton={{
+                label: "AI đọc ảnh lời giải",
+                onClick: (path) => readSolutionImage(question.id, path),
+              }}
+            />
 
             <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-blue-900">

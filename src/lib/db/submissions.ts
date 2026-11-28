@@ -19,6 +19,8 @@ export interface StudentQuestionView {
   content: string;
   type: "tu_luan" | "trac_nghiem" | "dien_dau";
   maxScore: number;
+  /** Ảnh đề bài (đường dẫn API có kiểm tra quyền). */
+  problemImagePath: string | null;
   /** Câu trả lời cuối của học sinh cho câu này. */
   finalAnswer: string;
   /** Các bước giải học sinh đã nhập. */
@@ -104,7 +106,7 @@ export async function getAssignmentForStudent(
   const { data, error } = await service
     .from("assignments")
     .select(
-      "id, name, description, topic, due_at, max_score, status, class_id, hints_enabled, max_hint_level, questions(id, position, content, type, max_score)",
+      "id, name, description, topic, due_at, max_score, status, class_id, hints_enabled, max_hint_level, questions(id, position, content, type, max_score, problem_image_path)",
     )
     .eq("id", assignmentId)
     .eq("class_id", student.classId)
@@ -147,6 +149,7 @@ export async function getAssignmentForStudent(
       content: q.content,
       type: q.type,
       maxScore: q.max_score,
+      problemImagePath: q.problem_image_path ?? null,
       finalAnswer: attempt?.final_answer ?? "",
       steps,
     };
