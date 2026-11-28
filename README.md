@@ -51,5 +51,7 @@ Sau đó mở trình duyệt tại địa chỉ: http://localhost:3000
   - **MathVerificationService**: kiểm chứng toán học không dùng eval
   - Báo cáo giáo viên, chấm điểm chính thức, hồ sơ học sinh
 - ✅ Giai đoạn 7: kiểm thử tự động (Vitest + Playwright), tài liệu
+- ✅ Giai đoạn 8: đọc ảnh bài tập + lời giải bằng AI thị giác,
+  AI tạo lời giải tự động, hiển thị công thức toán học (KaTeX)
 - 📖 Hướng dẫn sử dụng: `docs/HUONG-DAN-SU-DUNG.md`
 - 📖 Triển khai Internet: `docs/TRIEN-KHAI.md`
