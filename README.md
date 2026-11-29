@@ -3,7 +3,7 @@
 MathGPT là gia sư Toán AI dành cho học sinh từ lớp 6 đến lớp 9 tại Việt Nam,
 hướng dẫn học sinh hiểu bản chất kiến thức và tự giải bài tập.
 
-## Công nghệ
+## Công nghệ.
 
 - **Next.js (App Router) + React + TypeScript + Tailwind CSS**
 - Giao diện: tông xanh dương – trắng, responsive (PC, tablet, điện thoại)
