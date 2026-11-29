@@ -29,6 +29,36 @@ function escapeHtml(text: string): string {
 const MATH_SPLIT_REGEX =
   /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$\n]+?\$)/g;
 
+/** Một đoạn văn bản hoặc công thức đã tách. */
+export interface MathSegment {
+  type: "text" | "math";
+  /** Nội dung (đã bỏ dấu bọc ngoài với đoạn công thức). */
+  content: string;
+  /** Công thức hiển thị theo dòng (block). */
+  display: boolean;
+}
+
+/** Tách văn bản thành danh sách đoạn văn bản / công thức. */
+export function splitMathSegments(text: string): MathSegment[] {
+  if (!text) return [];
+  return text.split(MATH_SPLIT_REGEX).flatMap((segment): MathSegment[] => {
+    if (!segment) return [];
+    if (segment.startsWith("$$") && segment.endsWith("$$")) {
+      return [{ type: "math" as const, content: segment.slice(2, -2).trim(), display: true }];
+    }
+    if (segment.startsWith("\\[") && segment.endsWith("\\]")) {
+      return [{ type: "math" as const, content: segment.slice(2, -2).trim(), display: true }];
+    }
+    if (segment.startsWith("\\(") && segment.endsWith("\\)")) {
+      return [{ type: "math" as const, content: segment.slice(2, -2).trim(), display: false }];
+    }
+    if (segment.startsWith("$") && segment.endsWith("$") && segment.length > 2) {
+      return [{ type: "math" as const, content: segment.slice(1, -1).trim(), display: false }];
+    }
+    return [{ type: "text" as const, content: segment, display: false }];
+  });
+}
+
 /** Biến đổi văn bản (có $...$) thành HTML hiển thị. */
 export function renderMathText(text: string): string {
   if (!text) return "";

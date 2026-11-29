@@ -1,13 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import TutorPanel, {
   type TutorFeedbackView,
 } from "@/components/tutor/TutorPanel";
+import MathEditor from "@/components/ui/MathEditor";
 import MathText from "@/components/ui/MathText";
-import MathToolbar from "@/components/ui/MathToolbar";
 import { createLocalId } from "@/lib/localId";
 import type { StudentAssignmentView } from "@/lib/db/submissions";
 
@@ -96,8 +96,6 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
 
   const question = assignment.questions[activeQuestion];
   const questionState = states[question.id];
-  const stepRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
-  const answerRef = useRef<HTMLInputElement | null>(null);
 
   const updateState = (questionId: string, patch: Partial<QuestionState>) => {
     setStates((previous) => ({
@@ -457,21 +455,12 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
                     </button>
                   ) : null}
                 </div>
-                <MathToolbar
-                  getTarget={() => stepRefs.current[step.id] ?? null}
-                  previewText={step.content}
-                />
-                <textarea
+                <MathEditor
                   value={step.content}
-                  onChange={(event) => updateStep(step.id, event.target.value)}
-                  ref={(element) => {
-                    stepRefs.current[step.id] = element;
-                  }}
+                  onChange={(content) => updateStep(step.id, content)}
                   placeholder="Em hãy viết bước giải của em vào đây"
                   rows={5}
-                  maxLength={8000}
                   readOnly={readOnly}
-                  className="resize-y rounded-2xl border border-blue-200 bg-white px-4 py-3 text-base text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:outline-none read-only:bg-blue-50/40"
                 />
                 {!readOnly ? (
                   <button
@@ -488,27 +477,20 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
           </ol>
 
           {/* Đáp số cuối cùng */}
-          <label className="mt-4 flex flex-col gap-1.5">
+          <div className="mt-4 flex flex-col gap-1.5">
             <span className="text-sm font-medium text-blue-900">
               Đáp số / kết quả cuối cùng của câu {activeQuestion + 1}
             </span>
-            <MathToolbar
-              getTarget={() => answerRef.current}
-              previewText={questionState.finalAnswer}
-            />
-            <input
-              type="text"
+            <MathEditor
               value={questionState.finalAnswer}
-              onChange={(event) =>
-                updateState(question.id, { finalAnswer: event.target.value })
+              onChange={(content) =>
+                updateState(question.id, { finalAnswer: content })
               }
-              ref={answerRef}
               placeholder="Nhập đáp số của em vào đây"
-              maxLength={8000}
+              rows={2}
               readOnly={readOnly}
-              className="rounded-2xl border border-blue-200 bg-white px-4 py-2.5 text-base text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:outline-none read-only:bg-blue-50/40"
             />
-          </label>
+          </div>
 
           {message ? (
             <p role="status" className="mt-3 text-sm text-green-700">

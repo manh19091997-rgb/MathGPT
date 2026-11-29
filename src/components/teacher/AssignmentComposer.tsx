@@ -1,11 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import ImageField from "@/components/teacher/ImageField";
-import MathText from "@/components/ui/MathText";
-import MathToolbar from "@/components/ui/MathToolbar";
+import MathEditor from "@/components/ui/MathEditor";
 import StageNotice from "@/components/ui/StageNotice";
 import { createLocalId } from "@/lib/localId";
 import {
@@ -140,7 +139,6 @@ export default function AssignmentComposer({
   >(initial?.referenceMaterials ?? []);
   const [materialBusy, setMaterialBusy] = useState(false);
   const [materialError, setMaterialError] = useState<string | null>(null);
-  const contentRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
 
   /** Tải tài liệu tham khảo (PDF/ảnh) — AI trích xuất văn bản để tự học. */
   const uploadMaterial = async (file: File | undefined) => {
@@ -759,28 +757,18 @@ export default function AssignmentComposer({
               <span className="text-sm font-medium text-blue-900">
                 Nội dung đề bài
               </span>
-              <MathToolbar
-                getTarget={() => contentRefs.current[question.id] ?? null}
-                previewText={question.content}
-              />
-              <textarea
+              <MathEditor
                 value={question.content}
-                onChange={(event) =>
-                  updateQuestion(question.id, { content: event.target.value })
+                onChange={(content) =>
+                  updateQuestion(question.id, { content })
                 }
-                onPaste={(event) => handlePasteImage(question.id, event)}
-                ref={(element) => {
-                  contentRefs.current[question.id] = element;
-                }}
                 placeholder="Nhập đề bài vào đây — hoặc dán ảnh (Ctrl+V) trực tiếp vào ô này"
                 rows={3}
-                maxLength={8000}
-                className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
+                onPaste={(event) => handlePasteImage(question.id, event)}
               />
               <span className="text-xs text-blue-500">
-                💡 Dùng bảng công thức phía trên, hoặc viết công thức giữa hai
-                dấu <code>$...$</code> — ví dụ <MathText text="$3x + 5 = 20$" />.
-                Xuống dòng bằng Enter.
+                💡 Gõ văn bản bình thường; bấm nút công thức để chèn phân số, hệ
+                phương trình... — thấy ngay kết quả hiển thị.
               </span>
             </label>
 
