@@ -2,15 +2,7 @@ import "server-only";
 
 import { createServiceClient } from "@/lib/supabase/server";
 
-/**
- * Tầng truy cập dữ liệu báo cáo giáo viên (Phần X – đặc tả).
- *
- * Mọi hàm kiểm tra quyền sở hữu qua teacher_id.
- * Nguyên tắc sư phạm: dữ liệu báo cáo mô tả QUÁ TRÌNH — không đưa
- * kết luận về năng lực học sinh chỉ từ một bài làm đơn lẻ.
- */
 
-// ===================== Kiểu dữ liệu báo cáo =====================
 
 export interface AssignmentReportStudent {
   submissionId: string;
@@ -20,18 +12,22 @@ export interface AssignmentReportStudent {
   score: number | null;
   gradingNote: string;
   submittedAt: string | null;
-  stepCount: number;
+  lineCount: number;
   hintCount: number;
   feedbackCount: number;
+  aiEval: {
+    score: number;
+    finalCorrect: boolean;
+    errors: string[];
+    hintCount: number;
+  } | null;
 }
 
-export interface QuestionStat {
-  questionId: string;
-  position: number;
+export interface ProblemStat {
   content: string;
-  analyzedSteps: number;
-  correctSteps: number;
-  incorrectSteps: number;
+  analyzedCount: number;
+  correctCount: number;
+  incorrectCount: number;
 }
 
 export interface AssignmentReport {
@@ -39,7 +35,6 @@ export interface AssignmentReport {
   name: string;
   maxScore: number;
   status: string;
-  dueAt: string | null;
   totals: {
     students: number;
     notStarted: number;
@@ -48,28 +43,17 @@ export interface AssignmentReport {
     hintsUsed: number;
   };
   students: AssignmentReportStudent[];
-  questionStats: QuestionStat[];
-  errorKinds: Array<{ kind: string; count: number }>;
+  problemStat: ProblemStat | null;
 }
 
-export interface StudentWorkStepView {
-  content: string;
-  feedbacks: Array<{
-    kind: string;
-    stepStatus: string;
-    errorKind: string | null;
-    comment: string;
-    guidingQuestion: string;
-    hintLevelUsed: number | null;
-    createdAt: string;
-  }>;
-}
-
-export interface StudentWorkQuestionView {
-  content: string;
-  finalAnswer: string;
-  status: string;
-  steps: StudentWorkStepView[];
+export interface StudentFeedbackView {
+  kind: string;
+  stepStatus: string;
+  errorLocation: string;
+  comment: string;
+  guidingQuestion: string;
+  hintLevelUsed: number | null;
+  createdAt: string;
 }
 
 export interface StudentWorkItem {
@@ -82,7 +66,9 @@ export interface StudentWorkItem {
   score: number | null;
   gradingNote: string;
   submittedAt: string | null;
-  questions: StudentWorkQuestionView[];
+  problemContent: string;
+  answer: string;
+  feedbacks: StudentFeedbackView[];
 }
 
 export interface StudentReport {
@@ -93,45 +79,42 @@ export interface StudentReport {
   isActive: boolean;
   works: StudentWorkItem[];
   hintUsageTotal: number;
-  errorKindCounts: Array<{ kind: string; count: number }>;
   reviewTopics: string[];
 }
 
-// ===================== Truy vấn chung =====================
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRow = any;
 
-/** Truy vấn bài nộp kèm toàn bộ dữ liệu quá trình (bước, phản hồi). */
-function selectSubmissionsWithProcess() {
-  return `id, status, score, grading_note, submitted_at, created_at,
+function selectSubmissionsWithProcess(): string {
+  return `id, status, score, grading_note, submitted_at, created_at, answer,
     class_members(id, display_name, joined_at, is_active),
-    question_attempts(id, question_id, final_answer, status,
-      questions(content),
-      work_steps(id, position, content),
-      tutor_feedback(kind, step_status, error_kind, comment, guiding_question, next_hint, hint_level_used, created_at)
-    )`;
+    submission_evals(score, final_correct, errors, hint_count),
+    tutor_feedback(kind, step_status, error_location, comment, guiding_question, hint_level_used, created_at)`;
 }
 
-/** Đếm các loại lỗi từ danh sách phản hồi. */
-function countErrorKinds(feedbacks: AnyRow[]): Array<{ kind: string; count: number }> {
-  const counts = new Map<string, number>();
-  for (const feedback of feedbacks) {
-    if (feedback.error_kind) {
-      counts.set(feedback.error_kind, (counts.get(feedback.error_kind) ?? 0) + 1);
-    }
-  }
-  return [...counts.entries()]
-    .map(([kind, count]) => ({ kind, count }))
-    .sort((a, b) => b.count - a.count);
+function toFeedbackViews(rows: AnyRow[]): StudentFeedbackView[] {
+  return (rows ?? [])
+    .slice()
+    .sort((a: AnyRow, b: AnyRow) =>
+      String(a.created_at).localeCompare(String(b.created_at)),
+    )
+    .map((f: AnyRow) => ({
+      kind: f.kind,
+      stepStatus: f.step_status,
+      errorLocation: f.error_location ?? "",
+      comment: f.comment,
+      guidingQuestion: f.guiding_question,
+      hintLevelUsed: f.hint_level_used,
+      createdAt: f.created_at,
+    }));
 }
 
-// ===================== Báo cáo một bài tập =====================
+function countLines(answer: string): number {
+  return answer.split(/\r?\n/).filter((line) => line.trim().length > 0).length;
+}
 
-/**
- * Báo cáo chi tiết một bài tập: tiến độ từng học sinh, câu hỏi
- * sai nhiều, lỗi sai phổ biến.
- */
+
 export async function getAssignmentReport(
   teacherId: string,
   assignmentId: string,
@@ -141,8 +124,7 @@ export async function getAssignmentReport(
   const { data, error } = await service
     .from("assignments")
     .select(
-      `id, name, max_score, status, due_at,
-       questions(id, position, content),
+      `id, name, max_score, status, content,
        submissions(${selectSubmissionsWithProcess()})`,
     )
     .eq("id", assignmentId)
@@ -155,12 +137,11 @@ export async function getAssignmentReport(
   const rows = data as AnyRow;
   const submissions: AnyRow[] = rows.submissions ?? [];
 
-  // ---- Tiến độ từng học sinh ----
   const students: AssignmentReportStudent[] = submissions
     .map((submission) => {
-      const attempts: AnyRow[] = submission.question_attempts ?? [];
-      const feedbacks = attempts.flatMap((attempt) => attempt.tutor_feedback ?? []);
-      const steps = attempts.flatMap((attempt) => attempt.work_steps ?? []);
+      const feedbacks: AnyRow[] = submission.tutor_feedback ?? [];
+      const rawEval = submission.submission_evals;
+      const evalRow = Array.isArray(rawEval) ? rawEval[0] : rawEval;
       return {
         submissionId: submission.id,
         memberId: submission.class_members?.id ?? "",
@@ -169,40 +150,42 @@ export async function getAssignmentReport(
         score: submission.score,
         gradingNote: submission.grading_note ?? "",
         submittedAt: submission.submitted_at,
-        stepCount: steps.length,
+        lineCount: countLines(submission.answer ?? ""),
         hintCount: feedbacks.filter((f) => f.kind === "hint").length,
         feedbackCount: feedbacks.filter((f) => f.kind === "step_analysis").length,
+        aiEval: evalRow
+          ? {
+              score: Number(evalRow.score),
+              finalCorrect: evalRow.final_correct,
+              errors: evalRow.errors ?? [],
+              hintCount: evalRow.hint_count ?? 0,
+            }
+          : null,
       };
     })
     .sort((a, b) => a.displayName.localeCompare(b.displayName, "vi"));
 
-  // ---- Thống kê theo câu hỏi ----
-  const questionStats: QuestionStat[] = (rows.questions ?? [])
-    .map((question: AnyRow) => {
-      const attempts: AnyRow[] = submissions.flatMap((submission) =>
-        (submission.question_attempts ?? []).filter(
-          (attempt: AnyRow) => attempt.question_id === question.id,
-        ),
-      );
-      const feedbacks = attempts
-        .flatMap((attempt) => attempt.tutor_feedback ?? [])
-        .filter((feedback: AnyRow) => feedback.kind === "step_analysis");
-      return {
-        questionId: question.id,
-        position: question.position,
-        content: question.content,
-        analyzedSteps: feedbacks.length,
-        correctSteps: feedbacks.filter((f: AnyRow) => f.step_status === "CORRECT").length,
-        incorrectSteps: feedbacks.filter((f: AnyRow) => f.step_status === "INCORRECT").length,
-      };
-    })
-    .sort((a: QuestionStat, b: QuestionStat) => a.position - b.position);
-
-  // ---- Lỗi sai phổ biến ----
-  const allFeedbacks = submissions.flatMap((submission) =>
-    (submission.question_attempts ?? []).flatMap(
-      (attempt: AnyRow) => attempt.tutor_feedback ?? [],
+  const analysisFeedbacks = submissions.flatMap((submission) =>
+    (submission.tutor_feedback ?? []).filter(
+      (f: AnyRow) => f.kind === "step_analysis",
     ),
+  );
+
+  const problemStat: ProblemStat | null = rows.content
+    ? {
+        content: rows.content,
+        analyzedCount: analysisFeedbacks.length,
+        correctCount: analysisFeedbacks.filter(
+          (f: AnyRow) => f.step_status === "CORRECT",
+        ).length,
+        incorrectCount: analysisFeedbacks.filter(
+          (f: AnyRow) => f.step_status === "INCORRECT",
+        ).length,
+      }
+    : null;
+
+  const allFeedbacks = submissions.flatMap(
+    (submission) => submission.tutor_feedback ?? [],
   );
 
   const started = students.filter((s) => s.status !== "not_started").length;
@@ -215,7 +198,6 @@ export async function getAssignmentReport(
     name: rows.name,
     maxScore: rows.max_score,
     status: rows.status,
-    dueAt: rows.due_at,
     totals: {
       students: students.length,
       notStarted: students.length - started,
@@ -224,24 +206,17 @@ export async function getAssignmentReport(
       hintsUsed: allFeedbacks.filter((f: AnyRow) => f.kind === "hint").length,
     },
     students,
-    questionStats,
-    errorKinds: countErrorKinds(allFeedbacks),
+    problemStat,
   };
 }
 
-// ===================== Chi tiết một học sinh =====================
 
-/**
- * Hồ sơ học sinh: toàn bộ lịch sử làm bài, các bước sai, gợi ý đã
- * dùng, kiến thức cần ôn tập.
- */
 export async function getStudentReport(
   teacherId: string,
   memberId: string,
 ): Promise<StudentReport | null> {
   const service = createServiceClient();
 
-  // Kiểm tra quyền sở hữu: học sinh phải thuộc lớp của giáo viên.
   const { data: member } = await service
     .from("class_members")
     .select(
@@ -257,7 +232,7 @@ export async function getStudentReport(
   const { data: submissions, error } = await service
     .from("submissions")
     .select(
-      `${selectSubmissionsWithProcess()}, assignments!inner(id, name, topic, max_score)`,
+      `${selectSubmissionsWithProcess()}, assignments!inner(id, name, topic, max_score, content)`,
     )
     .eq("member_id", memberId)
     .order("created_at", { ascending: true });
@@ -265,59 +240,37 @@ export async function getStudentReport(
   if (error) throw new Error(`Không tải được hồ sơ học sinh: ${error.message}`);
 
   const rows: AnyRow[] = submissions ?? [];
-  const allFeedbacks = rows.flatMap((submission) =>
-    (submission.question_attempts ?? []).flatMap(
-      (attempt: AnyRow) => attempt.tutor_feedback ?? [],
-    ),
-  );
 
-  const works: StudentWorkItem[] = rows.map((submission) => ({
-    submissionId: submission.id,
-    assignmentId: submission.assignments?.id ?? "",
-    assignmentName: submission.assignments?.name ?? "",
-    topic: submission.assignments?.topic ?? "",
-    maxScore: submission.assignments?.max_score ?? 100,
-    submissionStatus: submission.status,
-    score: submission.score,
-    gradingNote: submission.grading_note ?? "",
-    submittedAt: submission.submitted_at,
-    questions: (submission.question_attempts ?? [])
-      .map((attempt: AnyRow) => ({
-        content: attempt.questions?.content ?? "",
-        finalAnswer: attempt.final_answer ?? "",
-        status: attempt.status,
-        steps: (attempt.work_steps ?? [])
-          .slice()
-          .sort((a: AnyRow, b: AnyRow) => a.position - b.position)
-          .map((step: AnyRow) => ({
-            content: step.content,
-            feedbacks: (step.tutor_feedback ?? [])
-              .filter((f: AnyRow) => f.kind === "step_analysis")
-              .map((f: AnyRow) => ({
-                kind: f.kind,
-                stepStatus: f.step_status,
-                errorKind: f.error_kind,
-                comment: f.comment,
-                guidingQuestion: f.guiding_question,
-                hintLevelUsed: f.hint_level_used,
-                createdAt: f.created_at,
-              })),
-          })),
-      }))
-      .filter((question: StudentWorkQuestionView) => question.content.length > 0),
-  }));
+  const works: StudentWorkItem[] = rows.map((submission) => {
+    const feedbacks = toFeedbackViews(submission.tutor_feedback ?? []);
+    return {
+      submissionId: submission.id,
+      assignmentId: submission.assignments?.id ?? "",
+      assignmentName: submission.assignments?.name ?? "",
+      topic: submission.assignments?.topic ?? "",
+      maxScore: submission.assignments?.max_score ?? 100,
+      submissionStatus: submission.status,
+      score: submission.score,
+      gradingNote: submission.grading_note ?? "",
+      submittedAt: submission.submitted_at,
+      problemContent: submission.assignments?.content ?? "",
+      answer: submission.answer ?? "",
+      feedbacks,
+    };
+  });
 
-  // ---- Kiến thức cần ôn tập: chủ đề có bước làm bị đánh giá sai ----
   const reviewTopics = new Set<string>();
   rows.forEach((submission) => {
-    const hasError = (submission.question_attempts ?? []).some((attempt: AnyRow) =>
-      (attempt.tutor_feedback ?? []).some(
-        (f: AnyRow) => f.kind === "step_analysis" && f.step_status === "INCORRECT",
-      ),
+    const hasError = (submission.tutor_feedback ?? []).some(
+      (f: AnyRow) => f.kind === "step_analysis" && f.step_status === "INCORRECT",
     );
     const topic = submission.assignments?.topic ?? "";
     if (hasError && topic) reviewTopics.add(topic);
   });
+
+  const allFeedbacks = rows.flatMap(
+    (submission) => submission.tutor_feedback ?? [],
+  );
 
   return {
     memberId: member.id,
@@ -327,27 +280,21 @@ export async function getStudentReport(
     isActive: member.is_active,
     works,
     hintUsageTotal: allFeedbacks.filter((f) => f.kind === "hint").length,
-    errorKindCounts: countErrorKinds(allFeedbacks),
     reviewTopics: [...reviewTopics],
   };
 }
 
-// ===================== Tổng quan dashboard =====================
 
 export interface DashboardInsights {
-  topErrorQuestions: Array<{
-    questionContent: string;
+  topErrorProblems: Array<{
+    problemContent: string;
     assignmentName: string;
-    incorrectSteps: number;
-    analyzedSteps: number;
+    incorrectCount: number;
+    analyzedCount: number;
   }>;
-  errorKinds: Array<{ kind: string; count: number }>;
   totalHintsUsed: number;
 }
 
-/**
- * Phân tích lỗi sai toàn bộ dữ liệu của giáo viên (dashboard).
- */
 export async function getDashboardInsights(
   teacherId: string,
 ): Promise<DashboardInsights> {
@@ -356,8 +303,7 @@ export async function getDashboardInsights(
   const { data, error } = await service
     .from("assignments")
     .select(
-      `id, name,
-       questions(id, content),
+      `id, name, content,
        submissions(${selectSubmissionsWithProcess()})`,
     )
     .eq("teacher_id", teacherId);
@@ -366,55 +312,38 @@ export async function getDashboardInsights(
 
   const assignments: AnyRow[] = data ?? [];
   const allFeedbacks: AnyRow[] = [];
-  const questionErrors: DashboardInsights["topErrorQuestions"] = [];
+  const problemErrors: DashboardInsights["topErrorProblems"] = [];
 
   for (const assignment of assignments) {
     const submissions: AnyRow[] = assignment.submissions ?? [];
-    const attempts: AnyRow[] = submissions.flatMap(
-      (submission) => submission.question_attempts ?? [],
+    const feedbacks: AnyRow[] = submissions.flatMap(
+      (submission) => submission.tutor_feedback ?? [],
     );
+    allFeedbacks.push(...feedbacks);
 
-    // Gom toàn bộ phản hồi (cho thống kê lỗi + gợi ý).
-    for (const attempt of attempts) {
-      for (const feedback of attempt.tutor_feedback ?? []) {
-        allFeedbacks.push(feedback);
-      }
-    }
-
-    // Câu hỏi có bước làm bị đánh giá sai.
-    for (const question of assignment.questions ?? []) {
-      const feedbacks = attempts
-        .filter((attempt) => attempt.question_id === question.id)
-        .flatMap((attempt) => attempt.tutor_feedback ?? [])
-        .filter((f: AnyRow) => f.kind === "step_analysis");
-
-      const incorrect = feedbacks.filter((f) => f.step_status === "INCORRECT").length;
-      if (incorrect > 0) {
-        questionErrors.push({
-          questionContent: question.content,
-          assignmentName: assignment.name,
-          incorrectSteps: incorrect,
-          analyzedSteps: feedbacks.length,
-        });
-      }
+    const analysis = feedbacks.filter((f) => f.kind === "step_analysis");
+    const incorrect = analysis.filter(
+      (f) => f.step_status === "INCORRECT",
+    ).length;
+    if (incorrect > 0 && assignment.content) {
+      problemErrors.push({
+        problemContent: assignment.content,
+        assignmentName: assignment.name,
+        incorrectCount: incorrect,
+        analyzedCount: analysis.length,
+      });
     }
   }
 
   return {
-    topErrorQuestions: questionErrors
-      .sort((a, b) => b.incorrectSteps - a.incorrectSteps)
+    topErrorProblems: problemErrors
+      .sort((a, b) => b.incorrectCount - a.incorrectCount)
       .slice(0, 5),
-    errorKinds: countErrorKinds(allFeedbacks),
     totalHintsUsed: allFeedbacks.filter((f) => f.kind === "hint").length,
   };
 }
 
-// ===================== Chấm điểm chính thức =====================
 
-/**
- * Giáo viên xác nhận/điều chỉnh điểm chính thức cho một bài nộp.
- * Chỉ chủ sở hữu bài tập mới được chấm.
- */
 export async function setSubmissionScore(
   teacherId: string,
   submissionId: string,

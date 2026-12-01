@@ -1,9 +1,3 @@
-/**
- * Xử lý nội dung của trình soạn thảo toán: chuyển đổi giữa
- * "văn bản + công thức $...$" và danh sách khối soạn thảo.
- *
- * Module thuần (không React) để kiểm thử được bằng Vitest.
- */
 
 export type EditorBlock =
   | { id: string; type: "text"; content: string }
@@ -11,15 +5,12 @@ export type EditorBlock =
 
 let counter = 0;
 
-/** ID tạm thời ổn định cho các khối soạn thảo phía trình duyệt. */
 export function nextBlockId(): string {
   counter += 1;
   return `eb-${counter}`;
 }
 
-/** Tách giá trị văn bản (có $...$) thành các khối soạn thảo. */
 export function parseBlocks(value: string): EditorBlock[] {
-  // Import trễ để tránh phụ thuộc vòng (splitMathSegments là module UI thuần).
   const segments = splitSegments(value);
   const blocks: EditorBlock[] = [];
 
@@ -37,7 +28,6 @@ export function parseBlocks(value: string): EditorBlock[] {
   return blocks;
 }
 
-/** Ghép các khối soạn thảo thành giá trị văn bản ($...$ cho công thức). */
 export function serializeBlocks(blocks: EditorBlock[]): string {
   return blocks
     .map((block) => (block.type === "math" ? `$${block.latex}$` : block.content))
@@ -49,7 +39,6 @@ interface Segment {
   content: string;
 }
 
-/** Tách văn bản thành đoạn văn bản / công thức (hỗ trợ đầy đủ dấu bọc). */
 function splitSegments(text: string): Segment[] {
   if (!text) return [];
   const regex = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$\n]+?\$)/g;

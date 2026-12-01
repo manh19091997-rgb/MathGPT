@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 
 import { APP_DESCRIPTION, APP_NAME } from "@/config/app";
+import { ConfirmHost } from "@/components/ui/ConfirmDialog";
 
 import "./globals.css";
 
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col bg-blue-50/40 font-sans text-blue-950">
         {children}
+        <ConfirmHost />
       </body>
     </html>
   );

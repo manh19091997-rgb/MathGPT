@@ -1,77 +1,68 @@
 import {
   evaluateArithmetic,
-  equationsEquivalent,
+  linEquationsEquivalent,
   makeRational,
+  meetsConditions,
+  parseAnswerValues,
+  parseEquationLin,
   parseLinear,
   parseLinearEquation,
+  rAdd,
   rEqual,
+  rMul,
   rToString,
   solveLinearEquation,
+  solveLinearSystem,
   substituteAndCheck,
+  type Conditions,
+  type Lin,
   type Rational,
 } from "./parser.ts";
 
-/**
- * MathVerificationService (Phần VIII – đặc tả).
- *
- * Dịch vụ kiểm chứng toán học ĐỘC LẬP với AI: chịu trách nhiệm xác
- * minh những trường hợp được hỗ trợ (phép tính, phân số, biểu thức
- * đại số, phương trình bậc nhất, thay nghiệm). Khi không thể xác
- * minh, trả về trạng thái "unverified" — KHÔNG tuyên bố đúng/sai
- * khi thiếu cơ sở.
- *
- * Kết quả này được cung cấp cho AI như "sự thật toán học" để AI
- * không thể nhận xét sai về mặt tính toán.
- */
 
 export type VerificationMethod =
   | "arithmetic"
   | "linear_equation"
   | "equation_transformation"
   | "substitution"
+  | "system_substitution"
   | "expression"
   | "none";
 
 export interface VerificationOutcome {
   method: VerificationMethod;
   status: "verified" | "partial" | "unverified";
-  /** Giải thích ngắn bằng tiếng Việt. */
+  definiteError: boolean;
   detail: string;
 }
 
 const UNVERIFIED: VerificationOutcome = {
   method: "none",
   status: "unverified",
+  definiteError: false,
   detail: "Chưa có đủ cơ sở kiểm chứng trường hợp này.",
 };
 
-/** Tách nội dung dạng "x = 5" hoặc "x=5" thành giá trị nghiệm. */
 function extractSolutionValue(text: string): string | null {
   const match = text.match(/^\s*[xX]\s*=\s*([^=]+)$/);
   return match ? match[1].trim() : null;
 }
 
-/** Đánh giá một chuỗi là số (kể cả phân số "3/4", "15 : 3"). */
 function asRational(text: string): Rational | null {
   return evaluateArithmetic(text);
 }
 
-/**
- * Kiểm tra một bước giải cụ thể của học sinh.
- *
- * @param input.stepContent   Nội dung bước học sinh nhập.
- * @param input.questionText  Nội dung đề bài (để lấy phương trình gốc).
- * @param input.previousStep  Bước liền trước (nếu có) để kiểm tra tính tương đương.
- */
-export function verifyStep(input: {
-  stepContent: string;
+export function verifySolution(input: {
+  content: string;
   questionText?: string;
-  previousStep?: string;
+  previousContent?: string;
+  isFinalLine?: boolean;
 }): VerificationOutcome {
-  const step = input.stepContent.trim();
+  const step = input.content.trim();
   if (step.length === 0) return UNVERIFIED;
 
-  // ---------- 0. Bước nhiều dòng: kiểm tra từng dòng, giữ bước liền trước ----------
+  const isFinal = input.isFinalLine !== false;
+
   const lines = step
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -79,25 +70,19 @@ export function verifyStep(input: {
 
   if (lines.length > 1) {
     const results: VerificationOutcome[] = [];
-    let previous: string | undefined = input.previousStep;
-    for (const line of lines) {
-      const result = verifyStep({
-        stepContent: line,
+    let previous: string | undefined = input.previousContent;
+    lines.forEach((line, index) => {
+      const result = verifySolution({
+        content: line,
         questionText: input.questionText,
-        previousStep: previous,
+        previousContent: previous,
+        isFinalLine: index === lines.length - 1,
       });
       results.push(result);
-      // Dòng chứa phương trình trở thành bước so sánh cho dòng sau.
       if (line.includes("=")) previous = line;
-    }
+    });
 
-    const wrongLine = results.find(
-      (result) =>
-        result.status === "unverified" &&
-        (result.detail.includes("KHÔNG") ||
-          result.detail.includes("chưa đúng") ||
-          result.detail.includes("không bằng nhau")),
-    );
+    const wrongLine = results.find((result) => result.definiteError);
     if (wrongLine) return wrongLine;
 
     const allVerified = results.every((result) => result.status === "verified");
@@ -105,18 +90,19 @@ export function verifyStep(input: {
       return {
         method: results[0].method,
         status: "verified",
-        detail: "Toàn bộ các dòng trong bước này đều đúng.",
+        definiteError: false,
+        detail: "Toàn bộ các dòng trong bài làm đều đúng.",
       };
     }
     return {
       method: results[0].method,
       status: "partial",
+      definiteError: false,
       detail:
-        "Một phần trong bước này đã được kiểm chứng, một số dòng chưa đủ cơ sở để kiểm tra.",
+        "Một phần trong bài làm đã được kiểm chứng, một số dòng chưa đủ cơ sở để kiểm tra.",
     };
   }
 
-  // ---------- 1. Bước có dạng "x = giá trị": kiểm tra thay nghiệm ----------
   const solutionValue = extractSolutionValue(step);
   if (solutionValue !== null) {
     const value = asRational(solutionValue);
@@ -128,6 +114,7 @@ export function verifyStep(input: {
         return {
           method: "substitution",
           status: ok ? "verified" : "unverified",
+          definiteError: !ok,
           detail: ok
             ? `Thay x = ${rToString(value)} vào phương trình: hai vế bằng nhau — nghiệm đúng.`
             : `Thay x = ${rToString(value)} vào phương trình: hai vế KHÔNG bằng nhau — nghiệm chưa đúng.`,
@@ -138,58 +125,125 @@ export function verifyStep(input: {
       return {
         method: "substitution",
         status: "unverified",
+        definiteError: false,
         detail: "Có giá trị nghiệm nhưng chưa tìm thấy phương trình để thay kiểm tra.",
       };
     }
     return UNVERIFIED;
   }
 
-  // ---------- 2. Bước là một phép tính: "20 - 5 = 15" ----------
+  // "Đáp án của hệ" chỉ có ý nghĩa với DÒNG CUỐI — dòng trung gian
+  // (ví dụ "5x = 20") không phải đáp án, không được chấm theo tiêu chí đáp án.
+  if (isFinal) {
+    const multiAnswer = checkSystemAnswer(step, input.questionText ?? "");
+    if (multiAnswer) return multiAnswer;
+    if (
+      !input.previousContent &&
+      step.includes("=") &&
+      isAnswerForm(step) &&
+      findEquations(input.questionText ?? "").length >= 2
+    ) {
+      return {
+        method: "none",
+        status: "unverified",
+        definiteError: false,
+        detail:
+          "Đề là hệ phương trình — cần đủ đáp án từng biến nên em chưa xác nhận dòng cuối này.",
+      };
+    }
+  }
+
   const arithmeticMatch = step.match(/^([^=]+)=([^=]+)$/);
   if (arithmeticMatch) {
     const leftValue = asRational(arithmeticMatch[1]);
     const rightValue = asRational(arithmeticMatch[2]);
 
-    // 2a. Cả hai vế là số: kiểm tra phép tính.
     if (leftValue && rightValue) {
       const ok = rEqual(leftValue, rightValue);
       return {
         method: "arithmetic",
         status: ok ? "verified" : "unverified",
+        definiteError: !ok,
         detail: ok
           ? `Phép tính đúng: ${arithmeticMatch[1].trim()} = ${rToString(leftValue)}.`
           : `Phép tính chưa đúng: vế trái tính ra ${rToString(leftValue)} nhưng vế phải ghi ${rToString(rightValue)}.`,
       };
     }
 
-    // 2b. Hai vế có x: kiểm tra tính tương đương với bước trước / đề bài.
-    const current = parseLinearEquation(step);
+    const current = parseEquationLin(step);
     if (current) {
       const referenceText =
-        input.previousStep?.includes("=") === true
-          ? input.previousStep
+        input.previousContent?.includes("=") === true
+          ? input.previousContent
           : findEquation(input.questionText ?? "");
-      const reference = referenceText
-        ? parseLinearEquation(referenceText)
+      const equivalent = referenceText
+        ? equationTextsEquivalent(referenceText, step)
         : null;
+      const referenceLabel =
+        input.previousContent?.includes("=") === true ? "dòng trước" : "đề bài";
 
-      if (reference) {
-        const ok = equationsEquivalent(reference, current);
-        const referenceLabel =
-          input.previousStep?.includes("=") === true ? "bước trước" : "đề bài";
+      if (equivalent === true) {
         return {
           method: "equation_transformation",
-          status: ok ? "verified" : "unverified",
-          detail: ok
-            ? `Bước biến đổi giữ nguyên nghiệm so với ${referenceLabel} — hợp lệ.`
-            : `Bước biến đổi KHÔNG giữ nguyên nghiệm so với ${referenceLabel}. Em kiểm tra lại dấu khi chuyển vế nhé!`,
+          status: "verified",
+          definiteError: false,
+          detail: `Phần biến đổi giữ nguyên nghiệm so với ${referenceLabel} — hợp lệ.`,
         };
       }
 
-      // Không có gì để so — kiểm tra tối thiểu phương trình tự nhất quán.
+      if (equivalent === false) {
+        const implied = impliedByQuestionSystem(
+          current,
+          input.questionText ?? "",
+        );
+        if (implied !== null) {
+          return {
+            method: "equation_transformation",
+            status: implied ? "verified" : "unverified",
+            definiteError: !implied,
+            detail: implied
+              ? "Dòng này là kết quả hợp lệ của hệ phương trình — cách làm khác vẫn đúng."
+              : "Thay nghiệm của hệ vào dòng này: KHÔNG thỏa — phần biến đổi sai.",
+          };
+        }
+        if (findEquations(input.questionText ?? "").length >= 2) {
+          return {
+            method: "linear_equation",
+            status: "partial",
+            definiteError: false,
+            detail:
+              "Phần biến đổi khác cách với dòng trước nhưng chưa đủ cơ sở để kết luận.",
+          };
+        }
+        return {
+          method: "equation_transformation",
+          status: "unverified",
+          definiteError: true,
+          detail: `Phần biến đổi KHÔNG giữ nguyên nghiệm so với ${referenceLabel}. Em kiểm tra lại dấu khi chuyển vế nhé!`,
+        };
+      }
+
+      if (equivalent === null) {
+        const implied = impliedByQuestionSystem(
+          current,
+          input.questionText ?? "",
+        );
+        if (implied !== null) {
+          return {
+            method: "equation_transformation",
+            status: implied ? "verified" : "unverified",
+            definiteError: !implied,
+            detail: implied
+              ? "Dòng này là kết quả hợp lệ của hệ phương trình — cách làm khác vẫn đúng."
+              : "Thay nghiệm của hệ vào dòng này: KHÔNG thỏa — phần biến đổi sai.",
+          };
+        }
+      }
+
       return {
         method: "linear_equation",
         status: "partial",
+        definiteError: false,
         detail: "Phương trình hợp lệ nhưng chưa đủ cơ sở để kiểm tra phép biến đổi.",
       };
     }
@@ -197,38 +251,42 @@ export function verifyStep(input: {
     return UNVERIFIED;
   }
 
-  // ---------- 3. Bước là một biểu thức (không có =) ----------
   const value = asRational(step);
   if (value) {
     return {
       method: "arithmetic",
       status: "partial",
-      detail: `Biểu thức tính được ${rToString(value)}. Bước này chưa có kết luận nên chưa kiểm chứng được đầy đủ.`,
+      definiteError: false,
+      detail: `Biểu thức tính được ${rToString(value)}. Dòng này chưa có kết luận nên chưa kiểm chứng được đầy đủ.`,
     };
   }
 
-  // ---------- 4. Bước có chứa x nhưng không có = ----------
   const linear = parseLinear(step);
   if (linear) {
     return {
       method: "expression",
       status: "partial",
-      detail: "Biểu thức đại số hợp lệ (dạng ax + b) nhưng chưa có kết luận để kiểm chứng.",
+      definiteError: false,
+      detail: "Biểu thức đại số hợp lệ nhưng chưa có kết luận để kiểm chứng.",
     };
   }
 
-  // ---------- 5. Không phân tích được ----------
   return UNVERIFIED;
 }
 
-/**
- * Kiểm tra nghiệm cuối cùng cho một câu hỏi.
- * @returns Kết quả kiểm chứng hoặc unverified.
- */
 export function verifyFinalAnswer(input: {
   questionText: string;
   finalAnswer: string;
+  conditions?: Record<string, Conditions>;
 }): VerificationOutcome {
+  const system = checkSystemAnswer(
+    input.finalAnswer,
+    input.questionText,
+    input.conditions,
+  );
+  if (system) return system;
+  if (findEquations(input.questionText).length >= 2) return UNVERIFIED;
+
   const equationText = findEquation(input.questionText);
   const equation = equationText ? parseLinearEquation(equationText) : null;
   const value = extractSolutionValue(input.finalAnswer.trim())
@@ -241,21 +299,31 @@ export function verifyFinalAnswer(input: {
       return {
         method: "substitution",
         status: "unverified",
+        definiteError: true,
         detail: `Thay x = ${rToString(value)} vào phương trình gốc: hai vế không bằng nhau.`,
       };
     }
-    // Đúng nghiệm — nhưng cũng kiểm tra xem có phải nghiệm duy nhất không.
     const solution = solveLinearEquation(equation);
     if (solution.unique !== null && !rEqual(solution.unique, value)) {
       return {
         method: "substitution",
         status: "unverified",
+        definiteError: true,
         detail: `Nghiệm đúng khi thay nhưng phương trình có nghiệm duy nhất x = ${rToString(solution.unique)}.`,
+      };
+    }
+    if (input.conditions && !meetsConditions(value, input.conditions.x ?? {})) {
+      return {
+        method: "substitution",
+        status: "unverified",
+        definiteError: true,
+        detail: `Nghiệm x = ${rToString(value)} không thỏa điều kiện của đề bài.`,
       };
     }
     return {
       method: "substitution",
       status: "verified",
+      definiteError: false,
       detail: `Nghiệm x = ${rToString(value)} thỏa mãn phương trình — đáp số đúng.`,
     };
   }
@@ -263,11 +331,168 @@ export function verifyFinalAnswer(input: {
   return UNVERIFIED;
 }
 
-/**
- * Tìm biểu thức phương trình (có dấu =) trong văn bản đề bài.
- * Cắt dần hai phía cho tới khi phân tích được — tránh dính các ký
- * tự của câu tiếng Việt (ví dụ "phương trình: 3x + 5 = 20").
- */
+function findEquations(text: string): string[] {
+  const allowed = /[0-9a-zA-Z(),+\-*/^:. ]/;
+  const found: string[] = [];
+  const suspect = (s: string): boolean =>
+    /\d[, ]\s+\d/.test(s) || /\d\s+[a-zA-Z]$/.test(s);
+
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] !== "=") continue;
+
+    let start = i;
+    while (start > 0 && allowed.test(text[start - 1])) start -= 1;
+    let end = i + 1;
+    while (end < text.length && allowed.test(text[end])) end += 1;
+
+    for (let trimFront = 0; trimFront <= 40 && start + trimFront < i; trimFront += 1) {
+      let done = false;
+      for (let trimBack = 0; trimBack <= 40 && end - trimBack > i; trimBack += 1) {
+        const candidate = text.slice(start + trimFront, end - trimBack).trim();
+        if (candidate && !suspect(candidate) && parseEquationLin(candidate)) {
+          found.push(candidate);
+          done = true;
+          break;
+        }
+      }
+      if (done) break;
+    }
+  }
+  return [...new Set(found)];
+}
+
+function equationTextsEquivalent(first: string, second: string): boolean | null {
+  const a = parseEquationLin(first);
+  const b = parseEquationLin(second);
+  if (!a || !b) return null;
+  return linEquationsEquivalent(a, b);
+}
+
+function linSatisfies(eq: Lin, sol: Record<string, Rational>): boolean | null {
+  if (Object.keys(eq.c).some((n) => !(n in sol))) return null;
+  let sum = eq.k;
+  for (const [n, v] of Object.entries(eq.c)) sum = rAdd(sum, rMul(v, sol[n]));
+  return rEqual(sum, makeRational(0));
+}
+
+function impliedByQuestionSystem(eq: Lin, questionText: string): boolean | null {
+  const eqStrings = findEquations(questionText);
+  if (eqStrings.length < 2) return null;
+  const eqs = eqStrings.map(parseEquationLin);
+  if (eqs.some((e) => e === null)) return null;
+  const solved = solveLinearSystem(eqs as Lin[]);
+  if (!solved.sol) return null;
+  return linSatisfies(eq, solved.sol);
+}
+
+function isAnswerForm(text: string): boolean {
+  const parts = text.split("=");
+  if (parts.length !== 2) return true;
+  return /(?<![0-9A-Za-z])[A-Za-z]$/.test(parts[0].trim());
+}
+
+function checkSystemAnswer(
+  answerText: string,
+  questionText: string,
+  conditions?: Record<string, Conditions>,
+): VerificationOutcome | null {
+  if (!isAnswerForm(answerText)) return null;
+  const eqStrings = findEquations(questionText);
+  if (eqStrings.length < 2) return null;
+  const eqs = eqStrings.map(parseEquationLin);
+  if (eqs.some((e) => e === null)) return null;
+
+  const solved = solveLinearSystem(eqs as Lin[]);
+  if (!solved.sol) {
+    if (solved.reason === "unsupported") return null;
+    return {
+      method: "none",
+      status: "unverified",
+      definiteError: false,
+      detail:
+        solved.reason === "infinite"
+          ? "Hệ phương trình có vô số nghiệm — không có đáp án duy nhất để đối chiếu."
+          : "Hệ phương trình vô nghiệm — đáp án của em không thể đúng.",
+    };
+  }
+  const sol = solved.sol;
+  const keys = Object.keys(sol);
+  const parsed = parseAnswerValues(answerText, keys);
+  if (!parsed) return null;
+
+  const given = parsed.values;
+  const givenKeys = Object.keys(given);
+  if (!givenKeys.length || !givenKeys.every((k) => keys.includes(k))) {
+    return null;
+  }
+
+  const conditionFail = (vals: Record<string, Rational>): string | null => {
+    if (!conditions) return null;
+    for (const [k, c] of Object.entries(conditions)) {
+      const v = vals[k];
+      if (v !== undefined && !meetsConditions(v, c)) {
+        return `Nghiệm ${k} = ${rToString(v)} không thỏa điều kiện của đề bài.`;
+      }
+    }
+    return null;
+  };
+
+  const matches = (vals: Record<string, Rational>): boolean =>
+    keys.every((k) => k in vals && rEqual(vals[k], sol[k]));
+
+  const solutionText = keys
+    .map((k) => `${k} = ${rToString(sol[k])}`)
+    .join(", ");
+
+  const complete = keys.every((k) => k in given);
+  if (complete && matches(given)) {
+    const cond = conditionFail(given);
+    if (cond) {
+      return {
+        method: "system_substitution",
+        status: "unverified",
+        definiteError: true,
+        detail: cond,
+      };
+    }
+    return {
+      method: "system_substitution",
+      status: "verified",
+      definiteError: false,
+      detail: `Thay (${solutionText}) vào hệ: cả hai phương trình thỏa — nghiệm đúng.`,
+    };
+  }
+
+  if (keys.length === 2 && givenKeys.length === 2) {
+    const [k1, k2] = keys;
+    if (k1 in given && k2 in given) {
+      const swapped: Record<string, Rational> = {
+        [k1]: given[k2],
+        [k2]: given[k1],
+      };
+      if (matches(swapped)) {
+        return {
+          method: "system_substitution",
+          status: "unverified",
+          definiteError: true,
+          detail: `Hai giá trị ĐÚNG nhưng ĐẢO VỊ TRÍ: theo hệ, nghiệm đúng là ${solutionText}.`,
+        };
+      }
+    }
+  }
+
+  if (complete) {
+    return {
+      method: "system_substitution",
+      status: "unverified",
+      definiteError: true,
+      detail: `Thay đáp án vào hệ: hai vế KHÔNG bằng nhau. Đáp án đúng là ${solutionText}.`,
+    };
+  }
+
+  return null;
+}
+
 function findEquation(text: string): string | null {
   const allowed = /[0-9xX()+\-*/^:. ]/;
 
@@ -279,7 +504,6 @@ function findEquation(text: string): string | null {
     let end = i + 1;
     while (end < text.length && allowed.test(text[end])) end += 1;
 
-    // Thử rút gọn dần từ hai phía (tối đa 20 ký tự mỗi phía).
     for (let trimFront = 0; trimFront <= 20 && start + trimFront < i; trimFront += 1) {
       for (let trimBack = 0; trimBack <= 20 && end - trimBack > i; trimBack += 1) {
         const candidate = text.slice(start + trimFront, end - trimBack).trim();
@@ -290,7 +514,6 @@ function findEquation(text: string): string | null {
   return null;
 }
 
-/** Giá trị nghiệm của một phương trình dạng chuỗi (để AI đối chiếu). */
 export function solveEquationText(
   equationText: string,
 ): string | null {
@@ -301,6 +524,88 @@ export function solveEquationText(
     return solution.reason === "infinite" ? "vô số nghiệm" : "vô nghiệm";
   }
   return `x = ${rToString(solution.unique)}`;
+}
+
+export function verifyAnswerLine(input: {
+  content: string;
+  questionText?: string;
+  previousContent?: string;
+  isFinalLine?: boolean;
+}): VerificationOutcome {
+  if (input.isFinalLine !== false) {
+    const final = verifyFinalAnswer({
+      questionText: input.questionText ?? "",
+      finalAnswer: input.content,
+    });
+    if (final.status === "verified" || final.definiteError) return final;
+  }
+  return verifySolution(input);
+}
+
+export function firstWrongLine(
+  lines: readonly string[],
+  questionText: string,
+): { line: string; outcome: VerificationOutcome } | null {
+  for (let i = 0; i < lines.length; i += 1) {
+    const outcome = verifyAnswerLine({
+      content: lines[i],
+      questionText,
+      previousContent: i > 0 ? lines[i - 1] : undefined,
+      isFinalLine: i === lines.length - 1,
+    });
+    if (outcome.definiteError) return { line: lines[i], outcome };
+  }
+  return null;
+}
+
+export function verificationNotes(
+  lines: readonly string[],
+  questionText: string,
+): string[] {
+  const out: string[] = [];
+  lines.forEach((line, i) => {
+    const o = verifyAnswerLine({
+      content: line,
+      questionText,
+      previousContent: i > 0 ? lines[i - 1] : undefined,
+      isFinalLine: i === lines.length - 1,
+    });
+    if (o.status === "verified") out.push(`Dòng ${i + 1}: ĐÚNG — ${o.detail}`);
+    else if (o.definiteError) out.push(`Dòng ${i + 1}: SAI — ${o.detail}`);
+  });
+  return out;
+}
+
+export interface AnswerAnalysis {
+  lines: string[];
+  errorLine: string | null;
+  verification: VerificationOutcome;
+}
+
+export function analyzeAnswerText(
+  answer: string,
+  questionText: string,
+): AnswerAnalysis {
+  const lines = answer
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  const wrong = firstWrongLine(lines, questionText);
+  if (wrong) {
+    return { lines, errorLine: wrong.line, verification: wrong.outcome };
+  }
+
+  const verification = lines.length
+    ? verifyAnswerLine({ content: lines.join("\n"), questionText })
+    : {
+        method: "none" as const,
+        status: "unverified" as const,
+        definiteError: false,
+        detail: "Em chưa nhập bài làm nào.",
+      };
+
+  return { lines, errorLine: null, verification };
 }
 
 export { makeRational };

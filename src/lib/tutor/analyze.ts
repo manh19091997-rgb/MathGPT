@@ -1,7 +1,7 @@
 import "server-only";
 
 import {
-  analyzeStepWithAI,
+  analyzeAnswerWithAI,
   buildFallbackFeedback,
   isAIConfigured,
   reconcileFeedback,
@@ -9,60 +9,38 @@ import {
 } from "@/lib/ai/adapter";
 import type { CurrentStudent } from "@/lib/auth/studentSession";
 import {
+  countWrongFeedbacks,
+  getSubmissionId,
   getTutorContext,
-  getWorkStepId,
   saveTutorFeedback,
 } from "@/lib/db/tutor";
 import { saveProgressForStudent } from "@/lib/db/submissions";
-import { verifyStep } from "@/lib/math/verify";
+import { analyzeAnswerText } from "@/lib/math/verify";
 
-/**
- * Dịch vụ gia sư AI (Phần VII – đặc tả).
- *
- * Luồng xử lý mỗi khi học sinh gửi một bước:
- * 1. Lưu tiến độ (bước giải vào cơ sở dữ liệu).
- * 2. MathVerificationService kiểm chứng bước (sự thật toán học).
- * 3. AI phân tích (hoặc phản hồi dự phòng nếu AI chưa cấu hình).
- * 4. Lưu phản hồi + kết quả kiểm chứng cho giáo viên xem sau.
- *
- * Phản hồi luôn có: trạng thái bước, nhận xét, vị trí lỗi, loại lỗi,
- * giải thích, câu hỏi dẫn dắt, gợi ý tiếp theo, trạng thái kiểm chứng.
- */
 
 export interface AnalyzeResult {
   feedback: TutorFeedback;
-  /** true nếu phản hồi đến từ AI (false = dự phòng từ kiểm chứng). */
   aiUsed: boolean;
 }
 
-export async function analyzeStudentStep(
+export async function analyzeStudentAnswer(
   student: CurrentStudent,
-  input: {
-    assignmentId: string;
-    questionId: string;
-    steps: Array<{ content: string }>;
-    stepIndex: number;
-  },
+  input: { assignmentId: string; answer: string },
 ): Promise<
   | { ok: true; result: AnalyzeResult }
-  | { ok: false; reason: "no_context" | "already_submitted" | "assignment_unavailable" | "step_not_found" }
+  | {
+      ok: false;
+      reason: "no_context" | "already_submitted" | "assignment_unavailable";
+    }
 > {
-  // 1. Ngữ cảnh dạy học (đáp án, hướng dẫn chấm — chỉ máy chủ).
-  const context = await getTutorContext(
-    student,
-    input.assignmentId,
-    input.questionId,
-  );
+  const context = await getTutorContext(student, input.assignmentId);
   if (!context) return { ok: false, reason: "no_context" };
 
-  // 2. Lưu tiến độ (đồng thời tạo work_step để gắn phản hồi).
-  const saveResult = await saveProgressForStudent(student, input.assignmentId, [
-    {
-      questionId: input.questionId,
-      finalAnswer: "",
-      steps: input.steps.map((step) => ({ content: step.content })),
-    },
-  ]);
+  const saveResult = await saveProgressForStudent(
+    student,
+    input.assignmentId,
+    input.answer,
+  );
   if (saveResult === "already_submitted") {
     return { ok: false, reason: "already_submitted" };
   }
@@ -70,62 +48,50 @@ export async function analyzeStudentStep(
     return { ok: false, reason: "assignment_unavailable" };
   }
 
-  // 3. Tìm work_step tương ứng vị trí bước.
-  const stepInfo = await getWorkStepId(
-    student,
-    input.assignmentId,
-    input.questionId,
-    input.stepIndex + 1,
+  const submissionId = await getSubmissionId(student, input.assignmentId);
+  if (!submissionId) return { ok: false, reason: "no_context" };
+
+  const { lines, errorLine, verification } = analyzeAnswerText(
+    input.answer,
+    context.problemContent,
   );
-  if (!stepInfo) return { ok: false, reason: "step_not_found" };
 
-  // 4. Kiểm chứng toán học (độc lập AI).
-  const currentStep = input.steps[input.stepIndex]?.content ?? "";
-  const previousStep =
-    input.stepIndex > 0 ? input.steps[input.stepIndex - 1]?.content : undefined;
-  const verification = verifyStep({
-    stepContent: currentStep,
-    questionText: context.questionContent,
-    previousStep,
-  });
+  const errorRepeatCount = errorLine
+    ? await countWrongFeedbacks(submissionId, errorLine)
+    : 0;
 
-  // 5. AI phân tích — nếu lỗi hoặc chưa cấu hình thì dùng dự phòng.
   let feedback: TutorFeedback;
   let aiUsed = false;
 
   if (isAIConfigured()) {
     try {
-      feedback = await analyzeStepWithAI({
-        questionContent: context.questionContent,
+      feedback = await analyzeAnswerWithAI({
+        problemContent: context.problemContent,
         expectedAnswer: context.expectedAnswer,
         referenceSolution: context.referenceSolution,
         gradingGuide: context.gradingGuide,
         commonMistakes: context.commonMistakes,
-        previousSteps: input.steps.slice(0, input.stepIndex).map((s) => s.content),
-        currentStep,
+        lines,
+        errorLine,
         verification,
-        maxHintLevel: Math.min(context.maxHintLevel, 3), // phân tích bước không cấp lời giải
+        errorRepeatCount,
+        maxHintLevel: Math.min(context.maxHintLevel, 3),
         referenceMaterials: context.referenceMaterials,
       });
       aiUsed = true;
     } catch {
-      feedback = buildFallbackFeedback(verification);
+      feedback = buildFallbackFeedback(verification, errorLine);
     }
   } else {
-    feedback = buildFallbackFeedback(verification);
+    feedback = buildFallbackFeedback(verification, errorLine);
   }
 
-  // Chốt chặn: kết quả kiểm chứng toán học luôn đúng cuối cùng —
-  // AI không được đánh giá sai bước mà toán học đã xác nhận.
   feedback = reconcileFeedback(feedback, verification);
 
-  // 6. Lưu phản hồi + kết quả kiểm chứng.
   await saveTutorFeedback({
-    stepId: stepInfo.stepId,
-    attemptId: stepInfo.attemptId,
+    submissionId,
     kind: "step_analysis",
     feedback,
-    verification,
   });
 
   return { ok: true, result: { feedback, aiUsed } };
@@ -134,16 +100,12 @@ export async function analyzeStudentStep(
 export interface HintResult {
   level: number;
   content: string;
-  /** true nếu gợi ý do giáo viên soạn sẵn. */
   teacherAuthored: boolean;
 }
 
-/**
- * Học sinh xin gợi ý cấp N — tôn trọng quyền do giáo viên thiết lập.
- */
 export async function requestHint(
   student: CurrentStudent,
-  input: { assignmentId: string; questionId: string; level: number },
+  input: { assignmentId: string; level: number },
 ): Promise<
   | { ok: true; hint: HintResult }
   | {
@@ -155,14 +117,9 @@ export async function requestHint(
         | "assignment_unavailable";
     }
 > {
-  const context = await getTutorContext(
-    student,
-    input.assignmentId,
-    input.questionId,
-  );
+  const context = await getTutorContext(student, input.assignmentId);
   if (!context) return { ok: false, reason: "no_context" };
 
-  // Bài đã đóng hoặc đã nộp xong: không xin gợi ý được nữa.
   if (context.submitted) {
     return { ok: false, reason: "assignment_unavailable" };
   }
@@ -171,7 +128,6 @@ export async function requestHint(
     return { ok: false, reason: "hints_disabled" };
   }
 
-  // Không được vượt quá mức gợi ý giáo viên cho phép.
   if (input.level > context.maxHintLevel) {
     return { ok: false, reason: "level_not_allowed" };
   }
@@ -182,17 +138,10 @@ export async function requestHint(
       ? content
       : "Giáo viên chưa soạn gợi ý cho cấp này. Em thử tự suy nghĩ thêm nhé!";
 
-  // Ghi nhận số lần sử dụng gợi ý (phục vụ báo cáo giáo viên).
-  const stepInfo = await getWorkStepId(
-    student,
-    input.assignmentId,
-    input.questionId,
-    1,
-  );
+  const submissionId = await getSubmissionId(student, input.assignmentId);
 
   await saveTutorFeedback({
-    stepId: stepInfo?.stepId ?? null,
-    attemptId: stepInfo?.attemptId ?? null,
+    submissionId,
     kind: "hint",
     feedback: {
       stepStatus: "NOT_VERIFIED",
@@ -205,10 +154,7 @@ export async function requestHint(
       verificationStatus: "unverified",
     },
     hintLevelUsed: input.level,
-  }).catch(() => {
-    // Ghi nhận gợi ý là phụ — không chặn phản hồi nếu lưu lỗi
-    // (ví dụ học sinh chưa có bước nào).
-  });
+  }).catch(() => {});
 
   return {
     ok: true,

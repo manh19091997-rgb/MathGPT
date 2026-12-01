@@ -33,6 +33,18 @@ test("Trang chủ và tham gia lớp hiển thị tốt trên điện thoại", 
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
+test("Bấm Tham gia với mã sai: hiện lỗi, giữ nguyên dữ liệu đã nhập", async ({ page }) => {
+  await page.goto("/join");
+  await page.getByLabel("Mã lớp").fill("SAI999");
+  await page.getByLabel(/Tên hiển thị/).fill("Nguyễn Văn A");
+  await page.getByRole("button", { name: "Tham gia lớp" }).click();
+
+  await expect(page.getByRole("alert").filter({ hasText: /không tìm thấy lớp|không hợp lệ/i })).toBeVisible();
+  await expect(page.getByLabel("Mã lớp")).toHaveValue("SAI999");
+  await expect(page.getByLabel(/Tên hiển thị/)).toHaveValue("Nguyễn Văn A");
+  expect(page.url()).toContain("/join");
+});
+
 test("Tab khu vực làm bài hoạt động trên điện thoại", async ({ page }) => {
   // Xem trước giao diện 3 khu vực bằng tab (không cần đăng nhập — trang public).
   await page.goto("/chat");

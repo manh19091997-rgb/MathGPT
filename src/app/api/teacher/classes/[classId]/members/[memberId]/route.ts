@@ -2,12 +2,6 @@ import { jsonError, jsonOk } from "@/lib/api";
 import { getCurrentTeacher } from "@/lib/auth/teacher";
 import { deactivateMemberForTeacher } from "@/lib/db/classes";
 
-/**
- * Vô hiệu hóa một học sinh trong lớp (thu hồi toàn bộ phiên của học sinh đó).
- * DELETE /api/teacher/classes/[classId]/members/[memberId]
- *
- * Chỉ chủ sở hữu lớp mới được thao tác — kiểm tra ở tầng dữ liệu.
- */
 export async function DELETE(
   _request: Request,
   context: { params: Promise<{ classId: string; memberId: string }> },

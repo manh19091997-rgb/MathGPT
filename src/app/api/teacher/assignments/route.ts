@@ -6,10 +6,6 @@ import {
 } from "@/lib/db/assignments";
 import { createAssignmentSchema } from "@/lib/validation/schemas";
 
-/**
- * Danh sách bài tập của giáo viên.
- * GET /api/teacher/assignments
- */
 export async function GET() {
   const teacher = await getCurrentTeacher();
   if (!teacher) return jsonError(401, "unauthorized", "Vui lòng đăng nhập.");
@@ -18,13 +14,6 @@ export async function GET() {
   return jsonOk({ assignments });
 }
 
-/**
- * Tạo bài tập mới (bản nháp hoặc xuất bản ngay).
- * POST /api/teacher/assignments
- *
- * AI không tham gia bước này — giáo viên toàn quyền nội dung.
- * Chỉ giáo viên sở hữu lớp mới được giao bài cho lớp đó.
- */
 export async function POST(request: Request) {
   const teacher = await getCurrentTeacher();
   if (!teacher) return jsonError(401, "unauthorized", "Vui lòng đăng nhập.");

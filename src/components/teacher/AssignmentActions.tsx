@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-/** Nút xuất bản bài tập (bản nháp → đã giao cho lớp). */
+import { confirmDialog } from "@/components/ui/ConfirmDialog";
+
 export function PublishAssignmentButton({ assignmentId }: { assignmentId: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -32,7 +33,6 @@ export function PublishAssignmentButton({ assignmentId }: { assignmentId: string
   );
 }
 
-/** Nút đóng bài tập (học sinh không làm bài nữa). */
 export function CloseAssignmentButton({ assignmentId }: { assignmentId: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -42,7 +42,14 @@ export function CloseAssignmentButton({ assignmentId }: { assignmentId: string }
       type="button"
       disabled={busy}
       onClick={async () => {
-        if (!window.confirm("Đóng bài tập này? Học sinh sẽ không thể làm bài nữa.")) {
+        if (
+          !(await confirmDialog({
+            title: "Đóng bài tập?",
+            message: "Học sinh sẽ không thể làm bài nữa.",
+            confirmLabel: "Đóng bài tập",
+            danger: true,
+          }))
+        ) {
           return;
         }
         setBusy(true);
@@ -64,7 +71,6 @@ export function CloseAssignmentButton({ assignmentId }: { assignmentId: string }
   );
 }
 
-/** Nút xóa bản nháp bài tập. */
 export function DeleteAssignmentButton({ assignmentId }: { assignmentId: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -74,7 +80,14 @@ export function DeleteAssignmentButton({ assignmentId }: { assignmentId: string 
       type="button"
       disabled={busy}
       onClick={async () => {
-        if (!window.confirm("Xóa bản nháp này? Hành động không thể hoàn tác.")) {
+        if (
+          !(await confirmDialog({
+            title: "Xóa bản nháp này?",
+            message: "Hành động không thể hoàn tác.",
+            confirmLabel: "Xóa",
+            danger: true,
+          }))
+        ) {
           return;
         }
         setBusy(true);
@@ -91,43 +104,6 @@ export function DeleteAssignmentButton({ assignmentId }: { assignmentId: string 
       className="rounded-2xl border border-red-200 bg-white px-5 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
     >
       {busy ? "Đang xóa…" : "Xóa bản nháp"}
-    </button>
-  );
-}
-
-/** Nút sao chép bài tập (tạo bản nháp mới đầy đủ). */
-export function DuplicateAssignmentButton({
-  assignmentId,
-}: {
-  assignmentId: string;
-}) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-
-  return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          const response = await fetch(
-            `/api/teacher/assignments/${assignmentId}`,
-            { method: "POST" },
-          );
-          const data = await response.json().catch(() => null);
-          if (response.ok) {
-            // Mở bản sao ở trang sửa để giáo viên chỉnh trước khi giao.
-            router.push(`/assignments/${data.assignment.id}/edit`);
-            router.refresh();
-          }
-        } finally {
-          setBusy(false);
-        }
-      }}
-      className="rounded-2xl border border-blue-200 bg-white px-5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
-    >
-      {busy ? "Đang sao chép…" : "Sao chép bài tập"}
     </button>
   );
 }

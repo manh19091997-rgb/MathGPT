@@ -1,7 +1,6 @@
 import Logo from "@/components/layout/Logo";
 import { APP_NAME, APP_VERSION } from "@/config/app";
 
-/** Thanh tiêu đề của website: logo, tên sản phẩm và phiên bản. */
 export default function Header() {
   return (
     <header className="sticky top-0 z-10 border-b border-blue-100 bg-white/90 backdrop-blur">

@@ -4,10 +4,6 @@ import { rateLimit } from "@/lib/rateLimit";
 import { createAuthClient } from "@/lib/supabase/server";
 import { teacherSignupSchema } from "@/lib/validation/schemas";
 
-/**
- * Đăng ký tài khoản giáo viên.
- * POST /api/teacher/signup { email, password, displayName }
- */
 export async function POST(request: Request) {
   const limit = rateLimit(clientKey(request, "teacher-signup"), 10, 10 * 60 * 1000);
   if (!limit.ok) {
@@ -44,7 +40,6 @@ export async function POST(request: Request) {
 
   await ensureTeacherProfile(data.user.id, displayName);
 
-  // Nếu dự án Supabase bật xác nhận email thì chưa có phiên đăng nhập.
   const needsEmailConfirmation = data.session === null;
 
   return jsonOk({

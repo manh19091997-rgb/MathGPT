@@ -92,7 +92,7 @@ test("API gợi ý từ chối cấp vượt quyền (kể cả gọi trực ti�
     `/api/student/tutor/${assignmentId}/hint`,
     {
       headers: { Cookie: studentACookie },
-      data: { questionId: await getQuestionId(request), level: 4 },
+      data: { level: 4 },
     },
   );
   expect(response.status()).toBe(400);
@@ -109,7 +109,7 @@ test("Học sinh KHÔNG truy cập được bài làm của học sinh khác", a
   await pageA.getByLabel("Tên hiển thị").fill(`HS Bao Mat B ${stamp}`);
   await pageA.getByRole("button", { name: "Tham gia lớp" }).click();
   await pageA.getByText(/Bai Bao Mat/).first().click();
-  await pageA.locator("ol li textarea").first().fill("BUOC-CUA-HOC-SINH-B");
+  await pageA.locator('section[aria-label="Bài làm"] textarea').first().fill("BUOC-CUA-HOC-SINH-B");
   await pageA.getByRole("button", { name: "Lưu tiến độ" }).click();
   await expect(pageA.getByText("Đã lưu tiến độ!")).toBeVisible();
   await contextA.close();
@@ -131,7 +131,7 @@ test("API từ chối khi chưa đăng nhập", async ({ request }) => {
   expect(noAuth.status()).toBe(401);
 
   const studentList = await request.post(`/api/student/submissions/${assignmentId}/save`, {
-    data: { questions: [] },
+    data: { answer: "" },
   });
   expect(studentList.status()).toBe(401);
 });
@@ -194,27 +194,6 @@ test("Giới hạn số lần thử mã lớp", async ({ request }) => {
 });
 
 // ===================== Tiện ích =====================
-
-async function getQuestionId(
-  request: import("@playwright/test").APIRequestContext,
-): Promise<string> {
-  // Lấy questionId từ dữ liệu RSC trong HTML trang làm bài.
-  const response = await request.get(`/work/${assignmentId}`, {
-    headers: { Cookie: studentACookie },
-  });
-  const html = await response.text();
-  // Dạng escape của RSC payload: \"id\":\"<uuid>\",\"position\":1
-  const escaped = html.match(
-    /\\"id\\":\\"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\",\\"position\\":/,
-  );
-  if (escaped) return escaped[1];
-  // Dạng JSON thường.
-  const plain = html.match(
-    /"id":"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})","position":/,
-  );
-  if (plain) return plain[1];
-  throw new Error("Không tìm thấy questionId trong trang làm bài");
-}
 
 async function getClassId(
   request: import("@playwright/test").APIRequestContext,

@@ -4,14 +4,6 @@ import { rateLimit } from "@/lib/rateLimit";
 import { requestHint } from "@/lib/tutor/analyze";
 import { hintRequestSchema } from "@/lib/validation/schemas";
 
-/**
- * Học sinh xin gợi ý theo cấp độ.
- * POST /api/student/tutor/hint
- * Body: { questionId, level }
- *
- * Tôn trọng cấu hình của giáo viên: tắt gợi ý → không xin được;
- * vượt quá mức gợi ý tối đa → bị từ chối (Phần VII.3).
- */
 export async function POST(
   request: Request,
   context: { params: Promise<{ assignmentId: string }> },
@@ -45,7 +37,6 @@ export async function POST(
   try {
     result = await requestHint(student, {
       assignmentId,
-      questionId: parsed.data.questionId,
       level: parsed.data.level,
     });
   } catch {
@@ -58,7 +49,7 @@ export async function POST(
 
   if (!result.ok) {
     const messages: Record<string, string> = {
-      no_context: "Không tìm thấy câu hỏi này.",
+      no_context: "Không tìm thấy bài tập này.",
       hints_disabled: "Giáo viên chưa cho phép gợi ý với bài tập này.",
       level_not_allowed:
         "Em chưa được phép xem gợi ý cấp này. Hãy thử cấp thấp hơn nhé!",

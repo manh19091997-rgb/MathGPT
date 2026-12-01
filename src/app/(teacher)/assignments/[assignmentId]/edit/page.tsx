@@ -7,13 +7,6 @@ import { getAssignmentDetailForTeacher } from "@/lib/db/assignments";
 import { listClassesForTeacher } from "@/lib/db/classes";
 import type { HintLevel, QuestionDraft, SupportConfig } from "@/types/domain";
 
-/**
- * Trang sửa bài tập đã tạo (Giai đoạn 9).
- * Câu hỏi được cập nhật tại chỗ — không mất lịch sử phản hồi AI
- * của học sinh. Câu hỏi đã có bài làm không thể xóa.
- *
- * `instant = false`: tuyến động chờ máy chủ trả trọn trang.
- */
 export const instant = false;
 
 export default function EditAssignmentPage({
@@ -49,27 +42,24 @@ async function EditView({
     );
   }
 
-  const questions: QuestionDraft[] = detail.questions.map((question) => ({
-    id: `edit-${question.id}`,
-    dbId: question.id,
-    content: question.content,
-    type: question.type,
-    maxScore: question.maxScore,
-    expectedAnswer: question.expectedAnswer,
-    referenceSolution: question.referenceSolution,
-    gradingGuide: question.gradingGuide,
-    commonMistakes: question.commonMistakes,
-    expectedSteps: question.expectedSteps,
-    checkMethod: question.checkMethod,
+  const hintsRaw: Record<string, string> = detail.hints ?? {};
+  const problem: QuestionDraft = {
+    content: detail.content,
+    type: detail.question_type,
+    expectedAnswer: detail.expected_answer,
+    referenceSolution: detail.reference_solution,
+    gradingGuide: detail.grading_guide,
+    commonMistakes: detail.common_mistakes,
+    checkMethod: detail.check_method,
     hints: {
-      1: question.hints[1] ?? "",
-      2: question.hints[2] ?? "",
-      3: question.hints[3] ?? "",
-      4: question.hints[4] ?? "",
+      1: hintsRaw["1"] ?? "",
+      2: hintsRaw["2"] ?? "",
+      3: hintsRaw["3"] ?? "",
+      4: hintsRaw["4"] ?? "",
     } as Record<HintLevel, string>,
-    problemImagePath: question.problemImagePath,
-    solutionImagePath: question.solutionImagePath,
-  }));
+    problemImagePath: detail.problem_image_path,
+    solutionImagePath: detail.solution_image_path,
+  };
 
   const support: SupportConfig = {
     aiEnabled: detail.ai_enabled,
@@ -102,10 +92,9 @@ async function EditView({
           description: detail.description,
           topic: detail.topic,
           startAt: detail.start_at,
-          dueAt: detail.due_at,
           maxScore: detail.max_score,
           support,
-          questions,
+          problem,
           className: detail.className,
           referenceMaterials: detail.reference_materials ?? [],
         }}

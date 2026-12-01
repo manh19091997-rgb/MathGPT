@@ -3,18 +3,10 @@ import { Suspense } from "react";
 
 import Workbench from "@/components/student/Workbench";
 import EmptyState from "@/components/ui/EmptyState";
+import MathText from "@/components/ui/MathText";
 import { getCurrentStudent } from "@/lib/auth/studentSession";
 import { getAssignmentForStudent } from "@/lib/db/submissions";
 
-/**
- * Trang làm bài của học sinh — giao diện ba khu vực:
- * A. Đề bài (từ bài tập giáo viên đã giao) · B. Bài làm · C. Gia sư AI.
- *
- * Học sinh chỉ thấy đề bài và BÀI LÀM CỦA MÌNH — đáp án, gợi ý,
- * hướng dẫn chấm không bao giờ được gửi xuống trang này.
- *
- * `instant = false`: tuyến động chờ máy chủ trả trọn trang.
- */
 export const instant = false;
 
 export default function WorkPage({
@@ -50,13 +42,14 @@ async function WorkView({
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-bold text-blue-950">{assignment.name}</h1>
-        <p className="mt-1 text-sm text-blue-700">
-          Giải bài theo từng bước, lưu tiến độ và nộp bài khi hoàn thành.
-        </p>
-      </div>
-      <Workbench assignment={assignment} studentName={student.displayName} />
+      <h1 className="sr-only">
+        <MathText text={assignment.name} />
+      </h1>
+      <Workbench
+        key={student.memberId}
+        assignment={assignment}
+        studentName={student.displayName}
+      />
     </div>
   );
 }

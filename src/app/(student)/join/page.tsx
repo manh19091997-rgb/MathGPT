@@ -2,11 +2,6 @@ import { Suspense } from "react";
 
 import JoinForm from "@/components/student/JoinForm";
 
-/**
- * Trang tham gia lớp học.
- * Mã lớp từ đường link tham gia (/join?code=...) được đọc phía máy chủ
- * và điền sẵn vào biểu mẫu.
- */
 export default function JoinPage({
   searchParams,
 }: {

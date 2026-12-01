@@ -3,11 +3,9 @@ import { Suspense } from "react";
 
 import { requireTeacher } from "@/lib/auth/teacher";
 import { listClassesForTeacher } from "@/lib/db/classes";
+import { CopyJoinCodeButton } from "@/components/teacher/ClassActions";
 import EmptyState from "@/components/ui/EmptyState";
 
-/**
- * Danh sách lớp học của giáo viên — dữ liệu thật từ cơ sở dữ liệu.
- */
 export default function ClassesPage() {
   return (
     <div className="flex flex-col gap-6">
@@ -49,31 +47,36 @@ async function ClassList() {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {classes.map((klass) => (
-        <Link
+        <div
           key={klass.id}
-          href={`/classes/${klass.id}`}
-          className="rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm transition-shadow hover:shadow-md"
+          className="relative rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm transition-shadow hover:shadow-md"
         >
-          <div className="flex items-start justify-between gap-2">
-            <h2 className="text-lg font-semibold text-blue-950">{klass.name}</h2>
-            <span
-              className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                klass.status === "active"
-                  ? "bg-green-50 text-green-700"
-                  : "bg-blue-50 text-blue-600"
-              }`}
-            >
-              {klass.status === "active" ? "Đang mở" : "Đã đóng"}
-            </span>
+          <Link href={`/classes/${klass.id}`} className="block">
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="text-lg font-semibold text-blue-950">{klass.name}</h2>
+              <span
+                className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                  klass.status === "active"
+                    ? "bg-green-50 text-green-700"
+                    : "bg-blue-50 text-blue-600"
+                }`}
+              >
+                {klass.status === "active" ? "Đang mở" : "Đã đóng"}
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-blue-700">
+              Khối {klass.grade} · {klass.activeMemberCount}/{klass.memberCount}{" "}
+              học sinh đang hoạt động
+            </p>
+            <p className="mt-2 text-sm text-blue-600">
+              Mã lớp: <strong className="tracking-wider">{klass.join_code}</strong>
+            </p>
+          </Link>
+          {/* Ngoài <Link> để bấm copy không mở trang lớp. */}
+          <div className="absolute bottom-4 right-5">
+            <CopyJoinCodeButton code={klass.join_code} />
           </div>
-          <p className="mt-1 text-sm text-blue-700">
-            Khối {klass.grade} · {klass.activeMemberCount}/{klass.memberCount}{" "}
-            học sinh đang hoạt động
-          </p>
-          <p className="mt-2 text-sm text-blue-600">
-            Mã lớp: <strong className="tracking-wider">{klass.join_code}</strong>
-          </p>
-        </Link>
+        </div>
       ))}
     </div>
   );

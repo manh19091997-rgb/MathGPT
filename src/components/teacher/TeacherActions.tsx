@@ -4,14 +4,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 interface TeacherActionsProps {
-  /** Tên hiển thị của giáo viên đã đăng nhập. */
   displayName: string;
 }
 
-/**
- * Khu vực tài khoản giáo viên trên thanh điều hướng:
- * hiển thị tên và nút đăng xuất (hoạt động thật).
- */
 export default function TeacherActions({ displayName }: TeacherActionsProps) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

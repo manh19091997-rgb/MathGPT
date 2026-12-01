@@ -6,10 +6,6 @@ import {
 } from "@/lib/db/classes";
 import { createClassSchema } from "@/lib/validation/schemas";
 
-/**
- * Danh sách lớp của giáo viên.
- * GET /api/teacher/classes
- */
 export async function GET() {
   const teacher = await getCurrentTeacher();
   if (!teacher) return jsonError(401, "unauthorized", "Vui lòng đăng nhập.");
@@ -18,10 +14,6 @@ export async function GET() {
   return jsonOk({ classes });
 }
 
-/**
- * Tạo lớp mới (sinh mã tham gia ngẫu nhiên).
- * POST /api/teacher/classes { name, grade }
- */
 export async function POST(request: Request) {
   const teacher = await getCurrentTeacher();
   if (!teacher) return jsonError(401, "unauthorized", "Vui lòng đăng nhập.");

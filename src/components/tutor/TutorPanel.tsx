@@ -1,7 +1,5 @@
 "use client";
 
-"use client";
-
 import { useState } from "react";
 
 import MathText from "@/components/ui/MathText";
@@ -12,19 +10,18 @@ import {
   type StepStatus,
 } from "@/types/domain";
 
-/** Phản hồi gia sư hiển thị cho học sinh. */
 export interface TutorFeedbackView {
   stepStatus: StepStatus;
   errorKind: string | null;
   comment: string;
   errorLocation: string | null;
+  errorLine?: number | null;
   explanation: string | null;
   guidingQuestion: string | null;
   nextHint: string | null;
   verificationStatus: "verified" | "partial" | "unverified";
 }
 
-/** Nhãn loại lỗi tiếng Việt. */
 const ERROR_KIND_LABELS: Record<string, string> = {
   CONCEPT_ERROR: "Sai kiến thức",
   FORMULA_ERROR: "Sai công thức",
@@ -45,47 +42,28 @@ const STATUS_STYLES: Record<StepStatus, string> = {
 };
 
 interface TutorPanelProps {
-  /** Phản hồi gần nhất cho bước vừa gửi. */
   feedback: TutorFeedbackView | null;
-  /** true nếu phản hồi do AI tạo (false = từ kiểm chứng toán học). */
   aiUsed: boolean;
-  /** Đang chờ AI phản hồi. */
   loading: boolean;
-  /** Thông báo lỗi từ thao tác gia sư. */
   error: string | null;
-  /** Gợi ý giáo viên cho phép dùng. */
   hintsEnabled: boolean;
   maxHintLevel: number;
-  /** Bài đã nộp — ẩn các thao tác. */
   readOnly: boolean;
-  /** Gửi bước để AI phân tích (bước cuối cùng). */
-  onAnalyzeLatestStep: () => void;
-  /** Xin gợi ý cấp N. */
+  onAnalyze: () => void;
   onRequestHint: (level: number) => void;
-  /** Nội dung gợi ý vừa nhận (nếu có). */
   hintResponse: { level: number; content: string } | null;
-  /** Chat hỏi đáp trực tiếp với AI. */
   onChat: (
     message: string,
     history: Array<{ role: "student" | "tutor"; content: string }>,
   ) => Promise<string>;
-  /** Cho phép chat (tùy chọn cấu hình của giáo viên). */
   chatEnabled: boolean;
 }
 
-/** Một tin nhắn trong khung chat với gia sư. */
 interface ChatEntry {
   role: "student" | "tutor";
   content: string;
 }
 
-/**
- * Khu vực C – Gia sư AI (Phần VI.3 / VII – đặc tả).
- *
- * Hiển thị: trạng thái bước giải, nhận xét, vị trí lỗi, loại lỗi,
- * giải thích, câu hỏi dẫn dắt, gợi ý tiếp theo, trạng thái kiểm chứng
- * — và bốn nút gợi ý bốn cấp (tôn trọng quyền do giáo viên thiết lập).
- */
 export default function TutorPanel({
   feedback,
   aiUsed,
@@ -94,7 +72,7 @@ export default function TutorPanel({
   hintsEnabled,
   maxHintLevel,
   readOnly,
-  onAnalyzeLatestStep,
+  onAnalyze,
   onRequestHint,
   hintResponse,
   onChat,
@@ -126,7 +104,7 @@ export default function TutorPanel({
       aria-label="Gia sư AI"
       className="flex h-full flex-col gap-4 rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-none items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-blue-950">Gia sư AI</h2>
         <span
           className={`rounded-full border px-2.5 py-1 text-xs font-medium ${
@@ -141,9 +119,10 @@ export default function TutorPanel({
         </span>
       </div>
 
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
       {loading ? (
         <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3 text-sm text-blue-700">
-          Gia sư đang đọc bước của em…
+          Gia sư đang đọc bài làm của em…
         </div>
       ) : null}
 
@@ -155,7 +134,7 @@ export default function TutorPanel({
 
       {!feedback && !loading ? (
         <StageNotice>
-          Gia sư sẽ nhận xét khi em bấm <strong>Gửi bước để nhận xét</strong>{" "}
+          Gia sư sẽ nhận xét khi em bấm <strong>Gửi để nhận xét</strong>{" "}
           ở khu vực Bài làm. AI chỉ hướng dẫn — không làm thay em.
         </StageNotice>
       ) : null}
@@ -181,11 +160,13 @@ export default function TutorPanel({
               </p>
               {feedback.errorLocation ? (
                 <p className="mt-1 text-sm text-red-900">
-                  Vị trí: {feedback.errorLocation}
+                  Vị trí: <MathText text={feedback.errorLocation} />
                 </p>
               ) : null}
               {feedback.explanation ? (
-                <p className="mt-1 text-sm text-red-900">{feedback.explanation}</p>
+                <div className="mt-1 text-sm leading-relaxed text-red-900">
+                  <MathText text={feedback.explanation} />
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -226,11 +207,11 @@ export default function TutorPanel({
         <div className="flex flex-col gap-2">
           <button
             type="button"
-            onClick={onAnalyzeLatestStep}
+            onClick={onAnalyze}
             disabled={loading}
             className="rounded-2xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
           >
-            {loading ? "Đang phân tích…" : "Gửi bước để nhận xét"}
+            {loading ? "Đang phân tích…" : "Gửi để nhận xét"}
           </button>
 
           <p className="mt-1 text-sm font-medium text-blue-900">Yêu cầu gợi ý</p>
@@ -273,10 +254,11 @@ export default function TutorPanel({
           ) : null}
         </div>
       ) : null}
+      </div>
 
       {/* ===== Chat hỏi đáp trực tiếp với AI ===== */}
       {!readOnly ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 border-t border-blue-100 pt-3">
+        <div className="flex flex-none flex-col gap-2 border-t border-blue-100 pt-3">
           <p className="text-sm font-medium text-blue-900">
             Hỏi đáp trực tiếp với thầy/cô AI
           </p>
@@ -304,7 +286,7 @@ export default function TutorPanel({
           ) : (
             <p className="text-xs text-blue-500">
               Em có thể hỏi trực tiếp: &ldquo;Vì sao em sai?&rdquo;,
-              &ldquo;Bước tiếp theo nên làm gì?&rdquo;,
+              &ldquo;Phần tiếp theo nên làm gì?&rdquo;,
               &ldquo;Giải thích lại quy tắc chuyển vế nhé&rdquo;…
             </p>
           )}

@@ -1,18 +1,11 @@
 import type { ReactNode } from "react";
 
 interface EmptyStateProps {
-  /** Tiêu đề ngắn. */
   title: string;
-  /** Mô tả — nên nói rõ vì sao chưa có dữ liệu. */
   description: string;
-  /** Hành động gợi ý (nút, liên kết) — tùy chọn. */
   action?: ReactNode;
 }
 
-/**
- * Trạng thái rỗng trung thực: dùng khi chưa có dữ liệu thật.
- * KHÔNG dùng số liệu hay nội dung giả để lấp đầy giao diện.
- */
 export default function EmptyState({
   title,
   description,

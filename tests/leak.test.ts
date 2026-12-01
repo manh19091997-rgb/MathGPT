@@ -1,0 +1,315 @@
+import { describe, expect, it } from "vitest";
+
+import { leaks, leaksCalc, leaksIntermediate } from "@/lib/ai/leak";
+import { stripAnswerLeak } from "@/lib/ai/leakGuard";
+import type { TutorFeedback } from "@/lib/ai/feedback";
+
+function makeFeedback(patch: Partial<TutorFeedback>): TutorFeedback {
+  return {
+    stepStatus: "INCORRECT",
+    errorKind: "CALCULATION_ERROR",
+    comment: "",
+    errorLocation: null,
+    explanation: null,
+    guidingQuestion: null,
+    nextHint: null,
+    verificationStatus: "unverified",
+    ...patch,
+  };
+}
+
+const studentWork = `3x + 2y = 6
+2x - 2y = 14
+5x = -20`;
+
+describe("Chặn lộ đáp án trong phản hồi gia sư", () => {
+  it("cắt biểu thức 'phải là X = Y' khi Y không có trong bài làm", () => {
+    const feedback = makeFeedback({
+      explanation:
+        "PHẦN SAI: em đã viết là 5x = -20, nhưng thực tế nó phải là 5x = 20.",
+    });
+    const result = stripAnswerLeak(feedback, studentWork);
+    expect(result.explanation).not.toContain("5x = 20");
+    expect(result.explanation).toContain("em hãy tự kiểm tra lại phép tính đó");
+  });
+
+  it("giữ nguyên biểu thức học sinh đã viết trong bài làm", () => {
+    const feedback = makeFeedback({
+      explanation: "Em đã viết 5x = -20 nhưng bước này chưa đúng.",
+    });
+    const result = stripAnswerLeak(feedback, studentWork);
+    expect(result.explanation).toContain("5x = -20");
+    expect(result.explanation).not.toContain("tự kiểm tra lại");
+  });
+
+  it("giữ nguyên biểu thức có trong đề bài", () => {
+    const feedback = makeFeedback({
+      guidingQuestion: "Em xem lại phương trình 2x - 2y = 14 xem sao?",
+    });
+    const result = stripAnswerLeak(feedback, studentWork);
+    expect(result.guidingQuestion).toContain("2x - 2y = 14");
+  });
+
+  it("dọn cả comment — không chỉ explanation", () => {
+    const feedback = makeFeedback({
+      comment: "Phép cộng của em đúng là 5x = 20 đó em.",
+    });
+    const result = stripAnswerLeak(feedback, studentWork);
+    expect(result.comment).not.toContain("5x = 20");
+  });
+
+  it("cắt biểu thức lọt giữa câu không có 'phải là'", () => {
+    const feedback = makeFeedback({
+      explanation:
+        "PHẦN SAI: Kết quả của phép cộng là 5x = 20, nhưng em đã viết thành 5x = -20.",
+    });
+    const result = stripAnswerLeak(feedback, studentWork);
+    expect(result.explanation).not.toContain("5x = 20");
+    expect(result.explanation).toContain("5x = -20");
+    expect(result.explanation).toContain("tự kiểm tra lại");
+  });
+
+  it("giữ nguyên biểu thức nhiều số hạng có trong đề bài", () => {
+    const feedback = makeFeedback({
+      guidingQuestion: "Em thử cộng 3x + 2y với 2x - 2y xem sao?",
+    });
+    const result = stripAnswerLeak(feedback, studentWork);
+    expect(result.guidingQuestion).toContain("3x + 2y");
+    expect(result.guidingQuestion).toContain("2x - 2y");
+  });
+});
+
+describe("leaks — số đáp án là bí mật dù có nằm trong đề bài", () => {
+  const ctx = {
+    expectedAnswer: "x = 5",
+    referenceSolution: "20 - 15 = 5",
+    problem: "Giải phương trình 3x + 5 = 20",
+    studentWork: [] as string[],
+  };
+
+  it("nêu số đáp án khi số đó cũng xuất hiện trong đề → leak", () => {
+    expect(leaks("Em đáp số là 5 nhé.", ctx)).toBe(true);
+  });
+
+  it("học sinh đã tự viết đáp án vào bài làm → không chặn", () => {
+    expect(
+      leaks("Em đáp số là 5 nhé.", { ...ctx, studentWork: ["x = 5"] }),
+    ).toBe(false);
+  });
+
+  it("leaksCalc không chặn số trung gian nhỏ của lời giải", () => {
+    expect(
+      leaksCalc("Ta có 5 * 3 = 15.", {
+        expectedAnswer: "x = 40",
+        referenceSolution: "Mỗi lớp 15 học sinh.",
+        problem: "Toán 9",
+        studentWork: [],
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("leaksIntermediate — chặn kết quả trung gian chưa có trong bài làm", () => {
+  const ctx = {
+    expectedAnswer: "x = 5, y = -4",
+    referenceSolution: "Cộng hai phương trình: 5x = 20, x = 4.",
+    problem: "Giải hệ: 3x + 2y = 6; 2x - 2y = 14",
+    studentWork: ["3x + 2y + 2x - 2y = 6 + 14"],
+  };
+
+  it("chặn '5x = 20' khi 20 chưa có trong bài làm hay đề bài", () => {
+    expect(
+      leaksIntermediate("Vậy phương trình sau khi cộng là 5x = 20.", ctx),
+    ).toBe(true);
+  });
+
+  it("chặn kết quả phép tính '6 + 14 = 20'", () => {
+    expect(leaksIntermediate("6 + 14 = 20 nhé em.", ctx)).toBe(true);
+  });
+
+  it("không chặn khi biểu thức đã có trong đề bài", () => {
+    expect(
+      leaksIntermediate("Em viết 2x - 2y = 14 đúng rồi.", ctx),
+    ).toBe(false);
+  });
+
+  it("không chặn khi học sinh đã tự tính ra số đó", () => {
+    expect(
+      leaksIntermediate("5x = 20 đúng rồi đó em.", {
+        ...ctx,
+        studentWork: ["3x + 2y + 2x - 2y = 6 + 14", "5x = 20"],
+      }),
+    ).toBe(false);
+  });
+
+  it("không chặn câu văn không chứa biểu thức = số", () => {
+    expect(leaksIntermediate("Em thử cộng hai phương trình xem sao.", ctx)).toBe(
+      false,
+    );
+  });
+});
+
+describe("stripAnswerLeak — cắt số đáp án ở mọi trường", () => {
+  it("cắt số đáp án lỏng (không qua '=') khi học sinh chưa viết số đó", () => {
+    const feedback = makeFeedback({
+      explanation: "Đáp số của em là 5 đó, làm lại đi.",
+    });
+    const result = stripAnswerLeak(feedback, studentWork, {
+      expectedAnswer: "x = 5",
+      studentLines: "x = 4",
+    });
+    expect(result.explanation).not.toContain("là 5");
+    expect(result.explanation).toContain("…");
+  });
+
+  it("giữ số đáp án khi học sinh đã tự viết số đó trong bài làm", () => {
+    const feedback = makeFeedback({
+      explanation: "Em ghi x = 5 là đúng rồi.",
+    });
+    const result = stripAnswerLeak(feedback, "x = 5", {
+      expectedAnswer: "x = 5",
+      studentLines: "x = 5",
+    });
+    expect(result.explanation).toContain("x = 5");
+  });
+
+  it("cắt số đáp án cả ở errorLocation và nextHint", () => {
+    const feedback = makeFeedback({
+      errorLocation: "dòng cuối đáp số là 5",
+      nextHint: "em thử tính lại xem 5 có đúng không",
+    });
+    const result = stripAnswerLeak(feedback, studentWork, {
+      expectedAnswer: "x = 5",
+      studentLines: "",
+    });
+    expect(result.errorLocation).toContain("…");
+    expect(result.nextHint).toContain("…");
+    expect(result.errorLocation).not.toContain("là 5");
+  });
+
+  it("cắt số đáp án dạng \\dfrac", () => {
+    const feedback = makeFeedback({
+      explanation: "Nghiệm là x = \\dfrac{10}{2} đó em.",
+    });
+    const result = stripAnswerLeak(feedback, studentWork, {
+      expectedAnswer: "x = 5",
+      studentLines: "",
+    });
+    expect(result.explanation).not.toContain("\\dfrac{10}{2}");
+  });
+});
+
+describe("Số có dấu (−3 vs 3) — leak guard phân biệt được", () => {
+  const signedCtx = {
+    expectedAnswer: "x = 4, y = -3",
+    referenceSolution: "Thay x = 4 vào phương trình đầu: 8 + 2y = 6.",
+    problem: "Giải hệ: 3x + 2y = 6; 2x - 2y = 14",
+    studentWork: ["5x = +20", "x = 4, y=3"],
+  };
+
+  it("leaks chặn '-3' khi học sinh chỉ ghi '3'", () => {
+    expect(leaks("thực tế y phải là -3.", signedCtx)).toBe(true);
+  });
+
+  it("leaks KHÔNG chặn '-3' khi học sinh đã tự viết '-3'", () => {
+    expect(
+      leaks("y = -3 đúng rồi.", {
+        ...signedCtx,
+        studentWork: ["5x = +20", "x = 4, y = -3"],
+      }),
+    ).toBe(false);
+  });
+
+  it("stripAnswerLeak cắt '-3' trong câu không có dấu '='", () => {
+    const feedback = makeFeedback({
+      explanation:
+        "PHẦN ĐÚNG: Em đã cộng hai phương trình đúng và tìm được x = 4.\nPHẦN SAI: Giá trị y của em là 3, nhưng thực tế y phải là -3.",
+    });
+    const result = stripAnswerLeak(
+      feedback,
+      [signedCtx.problem, ...signedCtx.studentWork].join("\n"),
+      {
+        expectedAnswer: signedCtx.expectedAnswer,
+        studentLines: signedCtx.studentWork.join("\n"),
+      },
+    );
+    expect(result.explanation).not.toContain("-3");
+    expect(result.explanation).toContain("…");
+    expect(result.explanation).toContain("x = 4");
+  });
+
+  it("stripAnswerLeak giữ nguyên số âm khi học sinh đã viết số đó", () => {
+    const feedback = makeFeedback({
+      explanation: "Em đã ghi y = -3, đúng rồi.",
+    });
+    const studentLines = "x = 4, y = -3";
+    const result = stripAnswerLeak(
+      feedback,
+      [signedCtx.problem, studentLines].join("\n"),
+      {
+        expectedAnswer: signedCtx.expectedAnswer,
+        studentLines,
+      },
+    );
+    expect(result.explanation).toContain("-3");
+  });
+
+  it("không cắt oan số âm trong đề bài khi số đó không phải đáp án", () => {
+    const feedback = makeFeedback({
+      explanation: "Em kiểm tra lại vế trái của phương trình thứ nhất nhé.",
+    });
+    const result = stripAnswerLeak(feedback, "Giải hệ: 3x + 2y = -6", {
+      expectedAnswer: "x = 4, y = -3",
+      studentLines: "",
+    });
+    expect(result.explanation).not.toContain("…");
+  });
+});
+
+describe("Khung câu rao đáp án — dọn sau khi cắt số", () => {
+  const secrets = {
+    expectedAnswer: "x = 4, y = -3",
+    studentLines: "5x = +20\nx = 4, y=3",
+  };
+  const allowed =
+    "Giải hệ: 3x + 2y = 6; 2x - 2y = 14\n5x = +20\nx = 4, y=3";
+
+  it("cắt cụm 'giá trị đúng phải là …' (đúng text screenshot)", () => {
+    const feedback = makeFeedback({
+      explanation:
+        "PHẦN ĐÚNG: Em đã cộng hai phương trình đúng cách và tìm được x = 4.\nPHẦN SAI: Giá trị y mà em tìm được là 3, nhưng giá trị đúng phải là -3.",
+    });
+    const result = stripAnswerLeak(feedback, allowed, secrets);
+    expect(result.explanation).not.toContain("phải là");
+    expect(result.explanation).not.toContain("-3");
+    expect(result.explanation).toContain("em hãy tự kiểm tra lại phép tính đó");
+    expect(result.explanation).toContain("x = 4");
+  });
+
+  it("cắt 'đáp số đúng là …' và 'kết quả đúng là …'", () => {
+    for (const text of [
+      "Đáp số đúng là -3.",
+      "Kết quả đúng là -3 nhé.",
+    ]) {
+      const result = stripAnswerLeak(
+        makeFeedback({ explanation: text }),
+        allowed,
+        secrets,
+      );
+      expect(result.explanation, text).not.toContain("là -3");
+      expect(result.explanation, text).toContain(
+        "em hãy tự kiểm tra lại phép tính đó",
+      );
+    }
+  });
+
+  it("không đụng câu 'Đáp số của em là …' (không có đúng/phải/chuẩn)", () => {
+    const result = stripAnswerLeak(
+      makeFeedback({ explanation: "Đáp số của em là -5 đó, làm lại đi." }),
+      allowed,
+      { expectedAnswer: "x = 4, y = -5", studentLines: "x = 4, y=3" },
+    );
+    expect(result.explanation).toContain("…");
+    expect(result.explanation).toContain("Đáp số của em là");
+  });
+});

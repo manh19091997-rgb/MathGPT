@@ -1,14 +1,10 @@
+import { after } from "next/server";
+
+import { gradeSubmissionAI } from "@/lib/ai/evalGrader";
 import { jsonError, jsonOk } from "@/lib/api";
 import { getCurrentStudent } from "@/lib/auth/studentSession";
 import { submitAssignmentForStudent } from "@/lib/db/submissions";
 
-/**
- * Nộp bài tập.
- * POST /api/student/submissions/[assignmentId]/submit
- *
- * Chỉ nộp được bài của chính học sinh trong phiên hiện tại;
- * bài đã nộp không thể sửa hay nộp lại.
- */
 export async function POST(
   _request: Request,
   context: { params: Promise<{ assignmentId: string }> },
@@ -38,6 +34,8 @@ export async function POST(
       "Bài tập này không tồn tại hoặc đã đóng.",
     );
   }
+
+  after(() => gradeSubmissionAI(student, assignmentId));
 
   return jsonOk({ ok: true });
 }

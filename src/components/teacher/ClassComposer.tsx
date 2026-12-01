@@ -6,11 +6,6 @@ import { useState } from "react";
 import GradeSelector from "@/components/ui/GradeSelector";
 import type { Grade } from "@/types/chat";
 
-/**
- * Biểu mẫu tạo lớp học — hoạt động thật (Giai đoạn 2).
- * Sau khi tạo, hệ thống sinh mã tham gia ngẫu nhiên và chuyển
- * đến trang chi tiết lớp.
- */
 export default function ClassComposer() {
   const router = useRouter();
   const [name, setName] = useState("");

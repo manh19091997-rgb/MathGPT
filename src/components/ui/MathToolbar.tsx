@@ -3,15 +3,11 @@
 import MathText from "@/components/ui/MathText";
 
 interface MathToolbarProps {
-  /** Hàm trả về ô nhập liệu để chèn công thức vào. */
   getTarget: () => HTMLTextAreaElement | HTMLInputElement | null;
-  /** Nội dung hiện tại của ô — dùng để xem trước. */
   previewText: string;
-  /** Nhãn (tùy chọn). */
   label?: string;
 }
 
-/** Các nút công thức thường dùng. */
 const SYMBOLS: ReadonlyArray<{ label: string; insert: string; title: string }> = [
   { label: "a/b", insert: "\\frac{}{}", title: "Phân số" },
   { label: "√", insert: "\\sqrt{}", title: "Căn bậc hai" },
@@ -37,13 +33,6 @@ const SYMBOLS: ReadonlyArray<{ label: string; insert: string; title: string }> =
   { label: "∞", insert: "\\infty", title: "Vô cực" },
 ];
 
-/**
- * Bảng gõ công thức toán học: bấm để chèn ký hiệu LaTeX vào ô nhập
- * tại vị trí con trỏ, kèm ô xem trước hiển thị thật.
- *
- * Mẹo: viết công thức giữa hai dấu $...$ — bảng này giúp chèn nhanh
- * các ký hiệu khó gõ.
- */
 export default function MathToolbar({
   getTarget,
   previewText,
@@ -58,14 +47,11 @@ export default function MathToolbar({
     const end = field.selectionEnd ?? value.length;
     const before = value.slice(0, start);
 
-    // Nếu con trỏ đang ở TRONG một công thức $...$ thì chèn thẳng;
-    // nếu ở ngoài thì tự bọc $...$ để thấy ngay công thức hiển thị.
     const insideMath = ((before.match(/\$/g) ?? []).length % 2) === 1;
     const insertText = insideMath ? snippet : `$${snippet}$`;
 
     const next = value.slice(0, start) + insertText + value.slice(end);
 
-    // Cập nhật giá trị theo cách React nhận biết được.
     const proto =
       field instanceof HTMLTextAreaElement
         ? HTMLTextAreaElement
@@ -76,7 +62,6 @@ export default function MathToolbar({
     );
     field.dispatchEvent(new Event("input", { bubbles: true }));
 
-    // Đặt con trỏ vào trong cặp ngoặc {} đầu tiên (hoặc cuối snippet).
     const braceIndex = insertText.indexOf("{}");
     const cursor =
       braceIndex >= 0

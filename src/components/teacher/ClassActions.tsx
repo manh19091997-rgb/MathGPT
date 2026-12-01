@@ -3,14 +3,25 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-/** Nút sao chép mã tham gia. */
-export function CopyJoinCodeButton({ code }: { code: string }) {
+import { confirmDialog } from "@/components/ui/ConfirmDialog";
+
+export function CopyJoinCodeButton({
+  code,
+  insideLink = false,
+}: {
+  code: string;
+  insideLink?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
 
   return (
     <button
       type="button"
-      onClick={async () => {
+      onClick={async (event) => {
+        if (insideLink) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
         await navigator.clipboard.writeText(code);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
@@ -22,7 +33,6 @@ export function CopyJoinCodeButton({ code }: { code: string }) {
   );
 }
 
-/** Nút sao chép đường link tham gia. */
 export function CopyJoinLinkButton({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -42,7 +52,6 @@ export function CopyJoinLinkButton({ code }: { code: string }) {
   );
 }
 
-/** Biểu mẫu đổi tên lớp. */
 export function RenameClassForm({
   classId,
   currentName,
@@ -105,7 +114,6 @@ export function RenameClassForm({
   );
 }
 
-/** Nút đóng lớp. */
 export function CloseClassButton({ classId }: { classId: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -115,7 +123,14 @@ export function CloseClassButton({ classId }: { classId: string }) {
       type="button"
       disabled={busy}
       onClick={async () => {
-        if (!window.confirm("Đóng lớp? Học sinh sẽ không thể tham gia hoặc làm bài nữa.")) {
+        if (
+          !(await confirmDialog({
+            title: "Đóng lớp?",
+            message: "Học sinh sẽ không thể tham gia hoặc làm bài nữa.",
+            confirmLabel: "Đóng lớp",
+            danger: true,
+          }))
+        ) {
           return;
         }
         setBusy(true);
@@ -137,7 +152,6 @@ export function CloseClassButton({ classId }: { classId: string }) {
   );
 }
 
-/** Nút vô hiệu hóa một học sinh (thu hồi phiên của học sinh đó). */
 export function DeactivateMemberButton({
   classId,
   memberId,
@@ -156,17 +170,25 @@ export function DeactivateMemberButton({
       disabled={busy}
       onClick={async () => {
         if (
-          !window.confirm(
-            `Vô hiệu hóa học sinh "${displayName}"? Học sinh sẽ bị đăng xuất và không thể truy cập lớp.`,
-          )
+          !(await confirmDialog({
+            title: "Vô hiệu hóa học sinh?",
+            message: `Học sinh "${displayName}" sẽ bị đăng xuất và không thể truy cập lớp.`,
+            confirmLabel: "Vô hiệu hóa",
+            danger: true,
+          }))
         ) {
           return;
         }
         setBusy(true);
         try {
-          await fetch(`/api/teacher/classes/${classId}/members/${memberId}`, {
-            method: "DELETE",
-          });
+          const response = await fetch(
+            `/api/teacher/classes/${classId}/members/${memberId}`,
+            { method: "DELETE" },
+          );
+          if (!response.ok) {
+            alert("Vô hiệu hóa thất bại, vui lòng thử lại.");
+            return;
+          }
           router.refresh();
         } finally {
           setBusy(false);

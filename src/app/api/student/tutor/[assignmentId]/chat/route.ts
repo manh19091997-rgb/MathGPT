@@ -1,18 +1,15 @@
 import { clientKey, jsonError, jsonOk } from "@/lib/api";
 import { chatWithTutor, type TutorChatMessage } from "@/lib/ai/adapter";
+import { leaks, leaksCalc, leaksIntermediate } from "@/lib/ai/leak";
 import { getCurrentStudent } from "@/lib/auth/studentSession";
-import { getTutorContext, getWorkStepId, saveTutorFeedback } from "@/lib/db/tutor";
+import { getSubmissionId, getTutorContext, saveTutorFeedback } from "@/lib/db/tutor";
+import { createServiceClient } from "@/lib/supabase/server";
 import { rateLimit } from "@/lib/rateLimit";
+import { LEAK_CUT, pickVariant, triageMessage, TRIAGE_REPLIES } from "@/lib/tutor/triage";
+import { verificationNotes } from "@/lib/math/verify";
 import { tutorChatSchema } from "@/lib/validation/schemas";
+import { wrongResult } from "@/lib/ai/wrongResult";
 
-/**
- * Chat hỏi đáp trực tiếp giữa học sinh và gia sư AI.
- * POST /api/student/tutor/[assignmentId]/chat
- * Body: { questionId, message, history? }
- *
- * Tôn trọng cấu hình giáo viên: tắt AI → không chat; tắt gợi ý →
- * chỉ dẫn ở mức thấp nhất; không tiết lộ đáp án quá cấp cho phép.
- */
 export async function POST(
   request: Request,
   context: { params: Promise<{ assignmentId: string }> },
@@ -46,13 +43,9 @@ export async function POST(
     );
   }
 
-  const tutorContext = await getTutorContext(
-    student,
-    assignmentId,
-    parsed.data.questionId,
-  );
+  const tutorContext = await getTutorContext(student, assignmentId);
   if (!tutorContext) {
-    return jsonError(404, "not_found", "Không tìm thấy câu hỏi này.");
+    return jsonError(404, "not_found", "Không tìm thấy bài tập này.");
   }
   if (tutorContext.submitted) {
     return jsonError(
@@ -69,29 +62,101 @@ export async function POST(
     );
   }
 
-  // Gợi ý bị tắt → chat chỉ ở mức định hướng thấp nhất.
   const effectiveLevel = tutorContext.hintsEnabled
     ? tutorContext.maxHintLevel
     : 1;
 
-  const answer = await chatWithTutor({
-    questionContent: tutorContext.questionContent,
-    studentSteps: parsed.data.history
-      ?.filter((item) => item.role === "student")
-      .map((item) => item.content) ?? [],
-    finalAnswer: "",
+  const submissionId = await getSubmissionId(student, assignmentId);
+  const answerLines = await readAnswerLines(student.memberId, assignmentId);
+
+  const triage = triageMessage(parsed.data.message, tutorContext.problemContent);
+  if (triage) {
+    const reply = pickVariant(TRIAGE_REPLIES[triage]);
+    await saveTutorFeedback({
+      submissionId,
+      kind: "explain",
+      feedback: {
+        stepStatus: "NOT_VERIFIED",
+        errorKind: null,
+        comment: `triage:${triage}: ${parsed.data.message.slice(0, 200)}`,
+        errorLocation: null,
+        explanation: `Câu cố định (không gọi AI): ${reply}`,
+        guidingQuestion: null,
+        nextHint: null,
+        verificationStatus: "unverified",
+      },
+    }).catch(() => undefined);
+    return jsonOk({ answer: reply });
+  }
+
+  const said = [...answerLines, parsed.data.message].join("\n");
+  const secretCtx = {
+    expectedAnswer: tutorContext.expectedAnswer,
+    referenceSolution: tutorContext.referenceSolution,
+    problem: tutorContext.problemContent,
+    studentWork: answerLines,
+  };
+  const isLeak = (answer: string): boolean =>
+    leaks(answer, secretCtx) ||
+    leaksCalc(answer, secretCtx) ||
+    leaksIntermediate(answer, secretCtx);
+
+  const wrong = wrongResult(said, {
+    expectedAnswer: tutorContext.expectedAnswer,
+    referenceSolution: tutorContext.referenceSolution,
+    questionContent: tutorContext.problemContent,
+  });
+  const internalNotes = [
+    ...verificationNotes(answerLines, tutorContext.problemContent),
+    ...(wrong.length
+      ? [
+          `Số ${wrong.slice(0, 3).join(", ")} không có trong đáp án/lời giải của bài — nhắc em kiểm tra lại phần đó cho kỹ, KHÔNG nêu kết quả đúng`,
+        ]
+      : []),
+  ];
+
+  const baseCtx = {
+    problemContent: tutorContext.problemContent,
+    answerLines,
     maxHintLevel: effectiveLevel,
     history: (parsed.data.history ?? []) as TutorChatMessage[],
-    message: parsed.data.message,
+    internalNotes,
     referenceMaterials: tutorContext.referenceMaterials,
+  };
+
+  let answer = await chatWithTutor({
+    ...baseCtx,
+    message: parsed.data.message,
   });
 
-  // Ghi lại cuộc hội thoại cho giáo viên xem (lưu trữ tốt nhất có thể).
-  const stepInfo = await getWorkStepId(student, assignmentId, parsed.data.questionId, 1);
-  if (stepInfo?.attemptId) {
+  if (isLeak(answer)) {
+    const rewritten = await chatWithTutor({
+      ...baseCtx,
+      message: `${parsed.data.message}\n\n[Lưu ý nội bộ cho thầy/cô AI: trả lời lại giúp thầy/cô — TUYỆT ĐỐI không nêu số kết quả, không viết phép tính ra kết quả bí mật; chỉ dùng lời.]`,
+    }).catch(() => "");
+    answer =
+      rewritten && !isLeak(rewritten)
+        ? rewritten
+        : pickVariant(LEAK_CUT);
     await saveTutorFeedback({
-      stepId: stepInfo.stepId,
-      attemptId: stepInfo.attemptId,
+      submissionId,
+      kind: "explain",
+      feedback: {
+        stepStatus: "NOT_VERIFIED",
+        errorKind: null,
+        comment: "answer_leak_blocked: câu trả lời AI nêu số bí mật.",
+        errorLocation: null,
+        explanation: answer,
+        guidingQuestion: null,
+        nextHint: null,
+        verificationStatus: "unverified",
+      },
+    }).catch(() => undefined);
+  }
+
+  if (submissionId) {
+    await saveTutorFeedback({
+      submissionId,
       kind: "explain",
       feedback: {
         stepStatus: "NOT_VERIFIED",
@@ -107,4 +172,23 @@ export async function POST(
   }
 
   return jsonOk({ answer });
+}
+
+async function readAnswerLines(
+  memberId: string,
+  assignmentId: string,
+): Promise<string[]> {
+  const service = createServiceClient();
+  const { data } = await service
+    .from("submissions")
+    .select("answer")
+    .eq("assignment_id", assignmentId)
+    .eq("member_id", memberId)
+    .eq("attempt_number", 1)
+    .maybeSingle();
+
+  return (data?.answer ?? "")
+    .split(/\r?\n/)
+    .map((line: string) => line.trim())
+    .filter((line: string) => line.length > 0);
 }

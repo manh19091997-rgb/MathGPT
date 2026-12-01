@@ -15,3 +15,17 @@ body {
   background: var(--background);
   color: var(--foreground);
 }
+
+/* Bàn phím ảo MathLive (hộp ∑ Công thức): 4 khu màu như finmath8. */
+.MLK__keycap.zn-cmp {
+  --_keycap-background: #dbe8fa;
+  --_keycap-background-hover: #c9dcf6;
+}
+.MLK__keycap.zn-op {
+  --_keycap-background: #fbe3c8;
+  --_keycap-background-hover: #f7d4ad;
+}
+.MLK__keycap.zn-st {
+  --_keycap-background: #d4ecdb;
+  --_keycap-background-hover: #c0e3ca;
+}

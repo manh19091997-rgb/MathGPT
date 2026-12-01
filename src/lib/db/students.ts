@@ -7,9 +7,6 @@ import {
 } from "@/lib/auth/studentSession";
 import { createServiceClient } from "@/lib/supabase/server";
 
-/**
- * Tầng truy cập dữ liệu cho phía học sinh.
- */
 
 export type JoinClassResult =
   | {
@@ -21,19 +18,15 @@ export type JoinClassResult =
     }
   | {
       ok: false;
-      reason: "class_not_found" | "class_closed" | "name_taken" | "unknown";
+      reason:
+        | "class_not_found"
+        | "class_closed"
+        | "name_taken"
+        | "member_disabled"
+        | "unknown";
       message: string;
     };
 
-/**
- * Học sinh tham gia lớp bằng mã lớp + tên hiển thị:
- * 1. Tìm lớp hoạt động theo mã.
- * 2. Tạo bản ghi học sinh (tên phải phân biệt trong cùng lớp).
- * 3. Tạo phiên truy cập: token ngẫu nhiên, lưu hash, có hạn dùng.
- *
- * Mã lớp chỉ để THAM GIA lớp — mỗi học sinh có phiên riêng nên
- * không thể dùng mã lớp để xem bài của người khác.
- */
 export async function joinClass(input: {
   classCode: string;
   displayName: string;
@@ -68,6 +61,19 @@ export async function joinClass(input: {
     };
   }
 
+  const issueSession = async (memberId: string): Promise<string | null> => {
+    const token = generateSessionToken();
+    const expiresAt = new Date(
+      Date.now() + STUDENT_SESSION_TTL_SECONDS * 1000,
+    ).toISOString();
+    const { error } = await service.from("student_sessions").insert({
+      member_id: memberId,
+      token_hash: hashSessionToken(token),
+      expires_at: expiresAt,
+    });
+    return error ? null : token;
+  };
+
   const { data: member, error: memberError } = await service
     .from("class_members")
     .insert({ class_id: klass.id, display_name: input.displayName })
@@ -76,6 +82,39 @@ export async function joinClass(input: {
 
   if (memberError) {
     if (memberError.code === "23505") {
+      const { data: rows } = await service
+        .from("class_members")
+        .select("id, display_name, is_active")
+        .eq("class_id", klass.id);
+      const wanted = input.displayName.toLowerCase();
+      const existing = (rows ?? []).find(
+        (row) => row.display_name.toLowerCase() === wanted,
+      );
+      if (existing && !existing.is_active) {
+        return {
+          ok: false,
+          reason: "member_disabled",
+          message:
+            "Tài khoản em trong lớp đã bị vô hiệu hóa. Em liên hệ thầy/cô nhé.",
+        };
+      }
+      if (existing) {
+        const token = await issueSession(existing.id);
+        if (!token) {
+          return {
+            ok: false,
+            reason: "unknown",
+            message: "Có lỗi xảy ra, em thử lại sau nhé.",
+          };
+        }
+        return {
+          ok: true,
+          token,
+          memberId: existing.id,
+          displayName: existing.display_name,
+          className: klass.name,
+        };
+      }
       return {
         ok: false,
         reason: "name_taken",
@@ -90,18 +129,8 @@ export async function joinClass(input: {
     };
   }
 
-  const token = generateSessionToken();
-  const expiresAt = new Date(
-    Date.now() + STUDENT_SESSION_TTL_SECONDS * 1000,
-  ).toISOString();
-
-  const { error: sessionError } = await service.from("student_sessions").insert({
-    member_id: member.id,
-    token_hash: hashSessionToken(token),
-    expires_at: expiresAt,
-  });
-
-  if (sessionError) {
+  const token = await issueSession(member.id);
+  if (!token) {
     return {
       ok: false,
       reason: "unknown",

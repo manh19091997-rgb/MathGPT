@@ -1,6 +1,5 @@
 import ClassComposer from "@/components/teacher/ClassComposer";
 
-/** Trang tạo lớp học mới (giao diện). */
 export default function NewClassPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">

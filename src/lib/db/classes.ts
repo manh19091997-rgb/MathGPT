@@ -6,17 +6,10 @@ import { revokeMemberSessions } from "@/lib/auth/studentSession";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { ClassMemberRow, ClassRow } from "@/lib/db/types";
 
-/**
- * Tầng truy cập dữ liệu lớp học.
- * MỌI hàm đều nhận teacherId và lọc theo teacher_id —
- * giáo viên không thể chạm vào lớp không thuộc quyền sở hữu.
- */
 
-/** Bảng chữ cái sinh mã lớp (loại ký tự dễ nhầm: 0, O, 1, I, L). */
 const JOIN_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const JOIN_CODE_LENGTH = 8;
 
-/** Sinh mã tham gia ngẫu nhiên bằng CSPRNG (không tuần tự, không đoán được). */
 export function generateJoinCode(): string {
   let code = "";
   for (let i = 0; i < JOIN_CODE_LENGTH; i += 1) {
@@ -30,7 +23,6 @@ export interface ClassWithStats extends ClassRow {
   activeMemberCount: number;
 }
 
-/** Danh sách lớp của giáo viên kèm số học sinh. */
 export async function listClassesForTeacher(
   teacherId: string,
 ): Promise<ClassWithStats[]> {
@@ -62,10 +54,6 @@ export async function listClassesForTeacher(
   }));
 }
 
-/**
- * Tạo lớp mới kèm mã tham gia. Nếu mã bị trùng (rất hiếm),
- * sinh lại tối đa 5 lần.
- */
 export async function createClassForTeacher(
   teacherId: string,
   input: { name: string; grade: number },
@@ -87,7 +75,6 @@ export async function createClassForTeacher(
 
     if (!error && data) return data;
     lastError = error?.message ?? "Lỗi không xác định";
-    // Mã trùng (23505) → thử lại với mã khác; lỗi khác → dừng.
     if (error?.code !== "23505") break;
   }
 
@@ -98,10 +85,6 @@ export interface ClassDetail extends ClassRow {
   members: ClassMemberRow[];
 }
 
-/**
- * Chi tiết một lớp KÈM danh sách học sinh — chỉ trả về nếu
- * lớp thuộc quyền sở hữu của giáo viên.
- */
 export async function getClassDetailForTeacher(
   teacherId: string,
   classId: string,
@@ -133,10 +116,34 @@ export async function getClassDetailForTeacher(
   };
 }
 
-/**
- * Cập nhật lớp (đổi tên, đổi khối, đóng lớp) — chỉ khi thuộc sở hữu.
- * Trả về false nếu không tìm thấy lớp của giáo viên này.
- */
+export async function listStudentsByClassForTeacher(
+  teacherId: string,
+): Promise<ClassDetail[]> {
+  const service = createServiceClient();
+  const { data, error } = await service
+    .from("classes")
+    .select(
+      "id, teacher_id, name, grade, join_code, status, created_at, class_members(id, class_id, display_name, is_active, joined_at)",
+    )
+    .eq("teacher_id", teacherId)
+    .order("created_at", { ascending: false });
+
+  if (error)
+    throw new Error(`Không tải được danh sách học sinh: ${error.message}`);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (data ?? []).map((row: any) => ({
+    id: row.id,
+    teacher_id: row.teacher_id,
+    name: row.name,
+    grade: row.grade,
+    join_code: row.join_code,
+    status: row.status,
+    created_at: row.created_at,
+    members: (row.class_members ?? []) as ClassMemberRow[],
+  }));
+}
+
 export async function updateClassForTeacher(
   teacherId: string,
   classId: string,
@@ -154,11 +161,6 @@ export async function updateClassForTeacher(
   return (data ?? []).length > 0;
 }
 
-/**
- * Vô hiệu hóa một học sinh trong lớp của giáo viên:
- * đánh dấu is_active = false và thu hồi toàn bộ phiên của học sinh đó.
- * Trả về false nếu học sinh không thuộc lớp của giáo viên này.
- */
 export async function deactivateMemberForTeacher(
   teacherId: string,
   classId: string,
@@ -166,7 +168,6 @@ export async function deactivateMemberForTeacher(
 ): Promise<boolean> {
   const service = createServiceClient();
 
-  // Kiểm tra quyền sở hữu: lớp phải thuộc giáo viên và học sinh phải trong lớp.
   const { data: owned } = await service
     .from("classes")
     .select("id, class_members!inner(id)")
