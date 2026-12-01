@@ -11,14 +11,6 @@ import {
 import { extractPdfText } from "@/lib/pdf";
 import { getImage } from "@/lib/storage";
 
-/**
- * AI đọc ảnh/PDF bài tập hoặc ảnh lời giải của giáo viên.
- * POST /api/teacher/ai/extract
- * Body: { path, mode: "problem" | "solution" | "material", problemContent? }
- *
- * mode "material": trích xuất văn bản tài liệu tham khảo (AI tự học).
- * Kết quả là BẢN NHÁP — giáo viên xem, sửa rồi mới lưu.
- */
 const extractSchema = z.object({
   path: z.string().min(1),
   mode: z.enum(["problem", "solution", "material"]),
@@ -46,7 +38,6 @@ export async function POST(request: Request) {
 
   try {
     if (parsed.data.mode === "material") {
-      // Tài liệu: PDF → trích văn bản; ảnh → OCR bằng AI thị giác.
       if (image.contentType === "application/pdf") {
         const text = await extractPdfText(image.buffer);
         if (!text) {
@@ -63,7 +54,6 @@ export async function POST(request: Request) {
     }
 
     if (parsed.data.mode === "problem") {
-      // PDF đánh máy → trích văn bản rồi chuẩn hóa; ảnh → AI thị giác.
       if (image.contentType === "application/pdf") {
         const text = await extractPdfText(image.buffer);
         if (!text) {

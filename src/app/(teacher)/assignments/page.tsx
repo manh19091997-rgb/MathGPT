@@ -2,19 +2,16 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import EmptyState from "@/components/ui/EmptyState";
+import MathText from "@/components/ui/MathText";
 import { requireTeacher } from "@/lib/auth/teacher";
 import { listAssignmentsForTeacher } from "@/lib/db/assignments";
 
-/** Nhãn trạng thái bài tập. */
 const STATUS_LABELS: Record<string, string> = {
   draft: "Bản nháp",
   published: "Đã giao",
   closed: "Đã đóng",
 };
 
-/**
- * Danh sách bài tập của giáo viên — dữ liệu thật từ cơ sở dữ liệu.
- */
 export default function AssignmentsPage() {
   return (
     <div className="flex flex-col gap-6">
@@ -63,7 +60,7 @@ async function AssignmentList() {
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <h2 className="text-lg font-semibold text-blue-950">
-              {assignment.name}
+              <MathText text={assignment.name} />
             </h2>
             <span
               className={`rounded-full px-2.5 py-1 text-xs font-medium ${
@@ -79,12 +76,7 @@ async function AssignmentList() {
           </div>
           <p className="mt-1 text-sm text-blue-700">
             Lớp: <strong>{assignment.className}</strong> ·{" "}
-            {assignment.questionCount} câu hỏi · {assignment.max_score} điểm
-          </p>
-          <p className="mt-1 text-xs text-blue-500">
-            {assignment.due_at
-              ? `Hạn nộp: ${new Date(assignment.due_at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
-              : "Chưa đặt hạn nộp"}
+            {assignment.max_score} điểm
           </p>
         </Link>
       ))}

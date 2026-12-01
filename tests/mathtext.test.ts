@@ -68,4 +68,11 @@ describe("Hiển thị công thức toán học", () => {
     // Không throw — hiển thị dự phòng.
     expect(typeof html).toBe("string");
   });
+
+  it("chữ thường SAU công thức gõ thiếu $ không bị nuốt vào KaTeX (nghiêng)", () => {
+    // Cả run từng bị render thành KaTeX → chữ thường thành font math italic.
+    const html = renderMathText("tinh 1 + 1 bang \\frac{1}{2} roi kiem ket qua");
+    expect(html).toContain("roi kiem ket qua");
+    expect(html).toContain("katex"); // \frac vẫn được render thành công thức
+  });
 });

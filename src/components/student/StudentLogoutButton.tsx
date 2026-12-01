@@ -1,13 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-/**
- * Nút đăng xuất học sinh: thu hồi phiên và xóa cookie.
- */
 export default function StudentLogoutButton() {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
 
   return (
@@ -18,8 +13,8 @@ export default function StudentLogoutButton() {
         setBusy(true);
         try {
           await fetch("/api/student/logout", { method: "POST" });
-          router.push("/join");
-          router.refresh();
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- đổi phiên phải tải lại trang thật để xóa cache client
+          window.location.assign("/join");
         } finally {
           setBusy(false);
         }

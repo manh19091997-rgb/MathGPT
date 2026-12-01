@@ -3,23 +3,15 @@
 import { useRef, useState } from "react";
 
 interface ImageFieldProps {
-  /** Nhãn hiển thị. */
   label: string;
-  /** Đường dẫn ảnh hiện tại (null nếu chưa có). */
   path: string | null;
-  /** Gọi khi ảnh thay đổi (đường dẫn mới hoặc null khi xóa). */
   onChange: (path: string | null) => void;
-  /** Nút AI đọc ảnh (tùy chọn) — nhận đường dẫn ảnh. */
   aiButton?: {
     label: string;
     onClick: (path: string) => Promise<void>;
   };
 }
 
-/**
- * Ô tải ảnh lên + xem trước + nút AI đọc ảnh.
- * Ảnh lưu trong kho riêng tư, hiển thị qua /api/images có kiểm tra quyền.
- */
 export default function ImageField({
   label,
   path,

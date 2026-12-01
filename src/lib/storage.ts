@@ -4,14 +4,9 @@ import { randomBytes } from "node:crypto";
 
 import { createServiceClient } from "@/lib/supabase/server";
 
-/**
- * Kho lưu trữ ảnh RIÊNG TƯ 'mathgpt-uploads'.
- * Trình duyệt không đọc trực tiếp — mọi ảnh phục vụ qua API
- * có kiểm tra quyền (xem src/app/api/images).
- */
 
 const BUCKET = "mathgpt-uploads";
-const MAX_UPLOAD_BYTES = 12 * 1024 * 1024; // 12MB
+const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
 const ALLOWED_TYPES: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -21,7 +16,6 @@ const ALLOWED_TYPES: Record<string, string> = {
 
 export { MAX_UPLOAD_BYTES as MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES, ALLOWED_TYPES };
 
-/** Tải ảnh/file lên kho lưu trữ — trả về đường dẫn để lưu vào câu hỏi. */
 export async function uploadImage(
   buffer: Buffer,
   contentType: string,
@@ -40,11 +34,9 @@ export async function uploadImage(
   return path;
 }
 
-/** Tải ảnh/file từ kho lưu trữ. */
 export async function getImage(
   path: string,
 ): Promise<{ buffer: Buffer; contentType: string } | null> {
-  // Chỉ chấp nhận đường dẫn do hệ thống sinh ra.
   if (!/^uploads\/\d+-[0-9a-f]{16}\.(png|jpg|webp|pdf)$/.test(path)) return null;
 
   const service = createServiceClient();
@@ -55,7 +47,6 @@ export async function getImage(
   return { buffer, contentType: data.type || "image/png" };
 }
 
-/** Xóa ảnh (khi giáo viên thay ảnh khác). */
 export async function deleteImage(path: string): Promise<void> {
   const service = createServiceClient();
   await service.storage.from(BUCKET).remove([path]);

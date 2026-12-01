@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import StudentLogoutButton from "@/components/student/StudentLogoutButton";
 import EmptyState from "@/components/ui/EmptyState";
-import StageNotice from "@/components/ui/StageNotice";
+import MathText from "@/components/ui/MathText";
 import { getCurrentStudent } from "@/lib/auth/studentSession";
 import { listAssignmentsForStudent } from "@/lib/db/submissions";
 
@@ -14,10 +14,6 @@ const STATUS_LABELS: Record<string, string> = {
   graded: "Đã chấm",
 };
 
-/**
- * Trang chủ học sinh: tên, lớp và danh sách bài tập được giao
- * (trạng thái: chưa làm / đang làm / đã hoàn thành).
- */
 export default function StudentHomePage() {
   return (
     <div className="flex flex-col gap-6">
@@ -69,7 +65,7 @@ async function StudentOverview() {
       {assignments.length === 0 ? (
         <EmptyState
           title="Chưa có bài tập nào"
-          description="Khi giáo viên giao bài, danh sách bài tập sẽ hiển thị tại đây kèm hạn nộp và trạng thái."
+          description="Khi giáo viên giao bài, danh sách bài tập sẽ hiển thị tại đây kèm trạng thái."
           action={
             <Link
               href="/chat"
@@ -93,7 +89,7 @@ async function StudentOverview() {
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h2 className="text-lg font-semibold text-blue-950">
-                    {assignment.name}
+                    <MathText text={assignment.name} />
                   </h2>
                   <span
                     className={`rounded-full px-2.5 py-1 text-xs font-medium ${
@@ -107,25 +103,17 @@ async function StudentOverview() {
                     {STATUS_LABELS[assignment.submissionStatus]}
                   </span>
                 </div>
-                <p className="mt-1 text-sm text-blue-700">
-                  {assignment.questionCount} câu hỏi · {assignment.maxScore} điểm
-                  {assignment.topic ? ` · ${assignment.topic}` : ""}
-                </p>
-                <p className="mt-1 text-xs text-blue-500">
-                  {assignment.dueAt
-                    ? `Hạn nộp: ${new Date(assignment.dueAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
-                    : "Không giới hạn thời gian"}
-                </p>
+                {assignment.topic ? (
+                  <p className="mt-1 text-sm text-blue-700">
+                    <MathText text={assignment.topic} />
+                  </p>
+                ) : null}
               </Link>
             );
           })}
         </section>
       )}
 
-      <StageNotice>
-        Khu vực <strong>Gia sư AI</strong> (nhận xét từng bước, phát hiện lỗi,
-        gợi ý) sẽ hoạt động từ Giai đoạn 5.
-      </StageNotice>
     </>
   );
 }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { reconcileFeedback, type TutorFeedback } from "@/lib/ai/feedback";
+import {
+  ensureExplanationLines,
+  reconcileFeedback,
+  type TutorFeedback,
+} from "@/lib/ai/feedback";
 
 /**
  * Kiểm thử chốt chặn an toàn: kết quả kiểm chứng toán học LUÔN
@@ -11,13 +15,15 @@ import { reconcileFeedback, type TutorFeedback } from "@/lib/ai/feedback";
 const verified = {
   method: "equation_transformation" as const,
   status: "verified" as const,
-  detail: "Bước biến đổi giữ nguyên nghiệm so với đề bài — hợp lệ.",
+  definiteError: false,
+  detail: "Phần biến đổi giữ nguyên nghiệm so với đề bài — hợp lệ.",
 };
 
 const definiteError = {
   method: "equation_transformation" as const,
   status: "unverified" as const,
-  detail: "Bước biến đổi KHÔNG giữ nguyên nghiệm so với đề bài.",
+  definiteError: true,
+  detail: "Phần biến đổi KHÔNG giữ nguyên nghiệm so với đề bài.",
 };
 
 function makeFeedback(patch: Partial<TutorFeedback>): TutorFeedback {
@@ -97,5 +103,32 @@ describe("Chốt chặn: kiểm chứng toán học thắng AI", () => {
     expect(result.stepStatus).toBe("CORRECT");
     expect(result.errorKind).toBeNull();
     expect(result.comment).toContain("đúng");
+  });
+});
+
+describe("ensureExplanationLines — các phần phải xuống dòng", () => {
+  it("nhãn dính giữa dòng → tách xuống dòng mới", () => {
+    const fb = makeFeedback({
+      explanation: "Em cộng đúng. Phần sai: cộng nhầm vế phải. Nguyên nhân: chưa kỹ.",
+    });
+    const fixed = ensureExplanationLines(fb).explanation!;
+    expect(fixed).toContain("Em cộng đúng.\nPhần sai:");
+    expect(fixed).toContain("Phần sai: cộng nhầm vế phải.\nNguyên nhân:");
+  });
+
+  it("đã xuống dòng sẵn → giữ nguyên", () => {
+    const explanation = "Phần đúng: tốt.\nPhần sai: lệch.\nNguyên nhân: vội.";
+    const fb = makeFeedback({ explanation });
+    expect(ensureExplanationLines(fb).explanation).toBe(explanation);
+  });
+
+  it("không có nhãn phần → giữ nguyên", () => {
+    const fb = makeFeedback({ explanation: "Bước này ổn rồi." });
+    expect(ensureExplanationLines(fb).explanation).toBe("Bước này ổn rồi.");
+  });
+
+  it("explanation null → không lỗi", () => {
+    const fb = makeFeedback({ explanation: null });
+    expect(ensureExplanationLines(fb).explanation).toBeNull();
   });
 });

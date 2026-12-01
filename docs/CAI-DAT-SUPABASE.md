@@ -1,4 +1,4 @@
-# HƯỚNG DẪN CÀI ĐẶT CƠ SỞ DỮ LIỆU SUPABASE (Giai đoạn 2)
+# HƯỚNG DẪN CÀI ĐẶT CƠ SỞ DỮ LIỆU SUPABASE
 
 Tài liệu này hướng dẫn từng bước để kết nối MathGPT với cơ sở dữ
 liệu Supabase. **Toàn bộ miễn phí** — không cần thẻ tín dụng.
@@ -104,5 +104,5 @@ Nếu có lỗi, hãy báo lại **dòng thông báo lỗi hiển thị** để 
   phía máy chủ, không bao giờ xuất hiện trong trình duyệt.
 - Toàn bộ dữ liệu được truy cập qua máy chủ kèm kiểm tra quyền sở
   hữu; cơ sở dữ liệu chặn mọi truy cập trực tiếp từ trình duyệt (RLS).
-- Khi triển khai lên Internet (Giai đoạn 7), các khóa này được đặt
+- Khi triển khai lên Internet, các khóa này được đặt
   trong phần cấu hình bí mật của máy chủ — không cần thay đổi mã.

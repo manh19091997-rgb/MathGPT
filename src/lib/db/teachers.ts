@@ -2,10 +2,6 @@ import "server-only";
 
 import { createServiceClient } from "@/lib/supabase/server";
 
-/**
- * Tạo hồ sơ giáo viên sau khi đăng ký tài khoản.
- * Nếu đã tồn tại thì giữ nguyên (không ghi đè).
- */
 export async function ensureTeacherProfile(
   userId: string,
   displayName: string,

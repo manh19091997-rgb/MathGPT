@@ -1,18 +1,9 @@
 import { clientKey, jsonError, jsonOk } from "@/lib/api";
 import { getCurrentStudent } from "@/lib/auth/studentSession";
 import { rateLimit } from "@/lib/rateLimit";
-import { analyzeStudentStep } from "@/lib/tutor/analyze";
-import { analyzeStepRequestSchema } from "@/lib/validation/schemas";
+import { analyzeStudentAnswer } from "@/lib/tutor/analyze";
+import { analyzeAnswerRequestSchema } from "@/lib/validation/schemas";
 
-/**
- * Gia sư AI phân tích một bước giải của học sinh.
- * POST /api/student/tutor/analyze
- * Body: { questionId, steps: [{content}], stepIndex }
- *
- * AI chỉ phân tích và hướng dẫn — không tự quyết định điểm số
- * và không tiết lộ đáp án vượt quá cấp gợi ý cho phép.
- * Có giới hạn tốc độ gọi AI (Phần XII).
- */
 export async function POST(
   request: Request,
   context: { params: Promise<{ assignmentId: string }> },
@@ -22,7 +13,6 @@ export async function POST(
     return jsonError(401, "unauthorized", "Vui lòng tham gia lớp trước.");
   }
 
-  // Giới hạn tốc độ gọi AI: 20 lần / phút / học sinh.
   const limit = rateLimit(clientKey(request, `tutor-${student.memberId}`), 20, 60 * 1000);
   if (!limit.ok) {
     return jsonError(
@@ -34,7 +24,7 @@ export async function POST(
 
   const { assignmentId } = await context.params;
   const body = await request.json().catch(() => null);
-  const parsed = analyzeStepRequestSchema.safeParse(body);
+  const parsed = analyzeAnswerRequestSchema.safeParse(body);
   if (!parsed.success) {
     return jsonError(
       400,
@@ -45,11 +35,9 @@ export async function POST(
 
   let result;
   try {
-    result = await analyzeStudentStep(student, {
+    result = await analyzeStudentAnswer(student, {
       assignmentId,
-      questionId: parsed.data.questionId,
-      steps: parsed.data.steps.map((step) => ({ content: step.content })),
-      stepIndex: parsed.data.stepIndex,
+      answer: parsed.data.answer,
     });
   } catch {
     return jsonError(
@@ -61,10 +49,9 @@ export async function POST(
 
   if (!result.ok) {
     const messages: Record<string, string> = {
-      no_context: "Không tìm thấy câu hỏi này.",
-      already_submitted: "Bài đã nộp rồi, em không thể gửi thêm bước.",
+      no_context: "Không tìm thấy bài tập này.",
+      already_submitted: "Bài đã nộp rồi, em không thể gửi thêm bài làm.",
       assignment_unavailable: "Bài tập này không tồn tại hoặc đã đóng.",
-      step_not_found: "Không tìm thấy bước giải, em lưu tiến độ rồi thử lại nhé.",
     };
     return jsonError(400, result.reason, messages[result.reason]);
   }

@@ -1,52 +1,73 @@
-import { expect, test } from "@playwright/test";
+import { existsSync, readFileSync } from "node:fs";
 
-/**
- * Kiểm thử toàn luồng theo tiêu chí nghiệm thu (Phần XV – đặc tả):
- *
- *  1. Giáo viên đăng nhập (đăng ký tài khoản mới).
- *  2. Giáo viên tạo lớp 7A.
- *  3. Hệ thống tạo mã lớp.
- *  4. Học sinh tham gia bằng mã lớp và tên.
- *  5. Giáo viên tạo bài phương trình 3x + 5 = 20.
- *  6. Giáo viên thiết lập bốn cấp gợi ý.
- *  7. Giáo viên xuất bản bài tập.
- *  8. Học sinh mở bài.
- *  9. Học sinh nhập bước sai: 3x = 20 + 5.
- * 10. AI nhận diện lỗi chuyển vế.
- * 11. AI đưa câu hỏi gợi mở.
- * 12. Học sinh sửa thành 3x = 20 - 5.
- * 13. AI kiểm tra và xác nhận bước đúng.
- * 14. Học sinh tiếp tục giải.
- * 15. Học sinh nộp bài.
- * 16. Hệ thống lưu toàn bộ lịch sử.
- * 17. Giáo viên xem được kết quả và quá trình làm bài.
- */
+import { expect, test, type Page } from "@playwright/test";
 
 const stamp = Date.now();
 const teacherEmail = `e2e-giao-vien-${stamp}@example.com`;
 const teacherPassword = "MatKhauE2E123!";
+const teacherName = "Giao Vien E2E";
 const studentName = `E2E Hoc Sinh ${stamp}`;
+const className = `7A E2E ${stamp}`;
+const assignmentName = `PT 3x+5=20 E2E ${stamp}`;
+const problemText = "Giải phương trình: 3x + 5 = 20";
+const answerText = "3x = 20 - 5 = 15 nên x = 5";
 
 let classCode = "";
-let assignmentUrl = "";
+let assignmentId = "";
 
 test.describe.configure({ mode: "serial" });
 
-test("1-3: Giáo viên đăng ký, tạo lớp 7A, nhận mã lớp", async ({ page }) => {
-  // 1. Đăng ký tài khoản giáo viên (trang đăng nhập → Đăng ký).
+function hasOpenAiKey(): boolean {
+  for (const file of [".env.local", ".env"]) {
+    if (
+      existsSync(file) &&
+      /^OPENAI_API_KEY=["']?\s*\S/m.test(readFileSync(file, "utf8"))
+    ) {
+      return true;
+    }
+  }
+  return Boolean(process.env.OPENAI_API_KEY);
+}
+
+async function loginAsTeacher(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(teacherEmail);
+  await page.getByLabel("Mật khẩu").fill(teacherPassword);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Tổng quan" })).toBeVisible({
+    timeout: 20_000,
+  });
+}
+
+function assignmentCard(page: Page) {
+  return page
+    .locator('a[href^="/work/"]')
+    .filter({ hasText: assignmentName });
+}
+
+test("1: Giáo viên đăng ký, bị chặn tạo bài khi chưa có lớp, tạo lớp và nhận mã", async ({
+  page,
+}) => {
   await page.goto("/login");
   await page.getByRole("button", { name: "Chưa có tài khoản?" }).click();
-  await page.getByLabel("Tên hiển thị").fill("Giao Vien E2E");
+  await page.getByLabel("Tên hiển thị").fill(teacherName);
   await page.getByLabel("Email").fill(teacherEmail);
   await page.getByLabel("Mật khẩu").fill(teacherPassword);
   await page.getByRole("button", { name: "Đăng ký", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Tổng quan" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tổng quan" })).toBeVisible({
+    timeout: 20_000,
+  });
 
-  // 2. Tạo lớp 7A.
+  await page.goto("/assignments/new");
+  await expect(page.getByText("Cần tạo lớp trước")).toBeVisible();
+
   await page.goto("/classes/new");
-  await page.getByLabel("Tên lớp").fill(`7A E2E ${stamp}`);
-  await page.getByRole("button", { name: "7", exact: true }).click();
-  const [response] = await Promise.all([
+  await page.getByLabel("Tên lớp").fill(className);
+  await page
+    .getByRole("group", { name: "Chọn khối lớp" })
+    .getByRole("button", { name: "7", exact: true })
+    .click();
+  const [classResponse] = await Promise.all([
     page.waitForResponse(
       (res) =>
         res.url().includes("/api/teacher/classes") &&
@@ -54,121 +75,133 @@ test("1-3: Giáo viên đăng ký, tạo lớp 7A, nhận mã lớp", async ({ p
     ),
     page.getByRole("button", { name: "Tạo lớp", exact: true }).click(),
   ]);
-  expect(response.status()).toBe(201);
+  expect(classResponse.status()).toBe(201);
 
-  // 3. Trang lớp hiển thị mã tham gia.
   await expect(page).toHaveURL(/\/classes\/[0-9a-f-]+$/, { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Mã tham gia" })).toBeVisible();
-  const codeText = await page
-    .locator("p.tracking-\\[0\\.3em\\]")
-    .innerText();
-  classCode = codeText.trim();
+  classCode = (
+    await page.locator("p.tracking-\\[0\\.3em\\]").innerText()
+  ).trim();
   expect(classCode).toMatch(/^[A-Z2-9]{8}$/);
 });
 
-test("4: Học sinh tham gia bằng mã lớp và tên", async ({ page }) => {
+test("2: Giáo viên tạo bài tập và xuất bản", async ({ page }) => {
+  await loginAsTeacher(page);
+  await page.goto("/assignments/new");
+
+  await page.getByLabel("Tên bài tập").fill(assignmentName);
+  await page
+    .getByPlaceholder("Nhập đề bài vào đây")
+    .fill(problemText);
+  await page.getByLabel("Đáp án chuẩn").fill("x = 5");
+  await page
+    .getByLabel("Lời giải tham khảo")
+    .fill("3x = 20 - 5 = 15, chia hai vế cho 3 nên x = 5");
+
+  const [createResponse] = await Promise.all([
+    page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/teacher/assignments") &&
+        res.request().method() === "POST",
+    ),
+    page
+      .getByRole("button", { name: "Duyệt và xuất bản", exact: true })
+      .click(),
+  ]);
+  expect(createResponse.status()).toBe(201);
+
+  await expect(page).toHaveURL(/\/assignments\/[0-9a-f-]+$/, { timeout: 20_000 });
+  await expect(page.getByText("Đã giao", { exact: true })).toBeVisible();
+  assignmentId = new URL(page.url()).pathname.split("/").pop() ?? "";
+  expect(assignmentId).not.toBe("");
+});
+
+test("3: Học sinh tham gia, thấy bài, lưu tiến độ và nộp bài", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
   await page.goto(`/join?code=${classCode}`);
   await expect(page.getByLabel("Mã lớp")).toHaveValue(classCode);
   await page.getByLabel("Tên hiển thị").fill(studentName);
-  await page.getByRole("button", { name: "Tham gia lớp" }).click();
+  await page.getByRole("button", { name: "Tham gia lớp", exact: true }).click();
+  await expect(page).toHaveURL(/\/me$/, { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Bài tập của em" })).toBeVisible();
   await expect(page.getByText(`Xin chào, ${studentName}`)).toBeVisible();
-});
 
-test("5-7: Giáo viên tạo bài 3x + 5 = 20 với 4 cấp gợi ý và xuất bản", async ({ page }) => {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(teacherEmail);
-  await page.getByLabel("Mật khẩu").fill(teacherPassword);
-  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Tổng quan" })).toBeVisible();
+  await expect(assignmentCard(page)).toBeVisible();
+  await expect(assignmentCard(page).getByText("Chưa làm", { exact: true })).toBeVisible();
 
-  await page.goto("/assignments/new");
-  await page.getByLabel("Tên bài tập").fill(`PT 3x+5=20 E2E ${stamp}`);
-  await page.getByLabel("Chủ đề").fill("Đại số – Phương trình bậc nhất");
-  await page.getByLabel("Nội dung đề bài").fill("Giải phương trình: 3x + 5 = 20");
-  await page.getByLabel("Đáp án chuẩn").fill("x = 5");
-
-  // 6. Bốn cấp gợi ý.
-  await page.getByRole("textbox", { name: /Cấp 1 – Gợi nhớ/ }).fill("Nhớ quy tắc chuyển vế: đổi dấu số hạng.");
-  await page.getByRole("textbox", { name: /Cấp 2 – Định hướng/ }).fill("Muốn tìm x, ta cần cô lập x ở một vế.");
-  await page.getByRole("textbox", { name: /Cấp 3 – Gợi ý thao tác/ }).fill("Chuyển 5 sang vế phải rồi chia hai vế cho 3.");
-  await page.getByRole("textbox", { name: /Cấp 4 – Lời giải/ }).fill("Lời giải: 3x = 20 - 5 = 15 nên x = 5.");
-
-  // 7. Xuất bản.
-  await page.getByRole("button", { name: "Duyệt và xuất bản" }).click();
-  await expect(page.getByText("Đã giao", { exact: true })).toBeVisible();
-  assignmentUrl = page.url();
-});
-
-test("8-11: Học sinh mở bài, nhập bước sai → AI nhận diện lỗi chuyển vế", async ({ page }) => {
-  await page.goto(`/join?code=${classCode}`);
-  await page.getByLabel("Tên hiển thị").fill(`${studentName} 2`);
-  await page.getByRole("button", { name: "Tham gia lớp" }).click();
-
-  await page.getByText(/PT 3x\+5=20 E2E/).first().click();
-  await expect(page.getByText("Giải phương trình: 3x + 5 = 20")).toBeVisible();
-
-  // 9. Bước sai chuyển vế.
-  await page.locator("ol li textarea").first().fill("3x = 20 + 5");
-  await page.getByRole("button", { name: "Gửi bước để nhận xét" }).first().click();
-
-  // 10-11. AI nhận diện lỗi + câu hỏi dẫn dắt.
-  const tutor = page.getByRole("region", { name: "Gia sư AI" });
-  await expect(tutor.getByText("Nhận xét", { exact: true })).toBeVisible({
-    timeout: 60_000,
-  });
-  await expect(tutor.getByText("Sai", { exact: true }).first()).toBeVisible();
+  await assignmentCard(page).click();
+  await expect(page).toHaveURL(/\/work\/[0-9a-f-]+$/);
   await expect(
-    tutor.getByText(/chuyển vế|đổi dấu|giữ nguyên/i).first(),
+    page.getByRole("heading", { level: 1, name: assignmentName }),
   ).toBeVisible();
-  await expect(tutor.getByText("Câu hỏi dẫn dắt", { exact: true })).toBeVisible();
-});
+  await expect(page.getByText("Giải phương trình")).toBeVisible();
 
-test("12-15: Sửa bước đúng, tiếp tục giải, nộp bài", async ({ page }) => {
-  await page.goto(`/join?code=${classCode}`);
-  await page.getByLabel("Tên hiển thị").fill(`${studentName} 3`);
-  await page.getByRole("button", { name: "Tham gia lớp" }).click();
-  await page.getByText(/PT 3x\+5=20 E2E/).first().click();
+  await page
+    .getByPlaceholder("Nhập lời giải của em vào đây")
+    .fill(answerText);
 
-  // Bước 1 đúng ngay từ đầu (chuyển vế đúng) → xác nhận CORRECT.
-  await page.locator("ol li textarea").first().fill("3x = 20 - 5");
-  await page.getByRole("button", { name: "Gửi bước để nhận xét" }).first().click();
-  const tutor = page.getByRole("region", { name: "Gia sư AI" });
-  await expect(tutor.getByText("Nhận xét", { exact: true })).toBeVisible({
-    timeout: 60_000,
+  await page
+    .getByRole("region", { name: "Bài làm" })
+    .getByRole("button", { name: "Gửi để nhận xét" })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: "Gia sư AI" })
+      .getByText("Nhận xét", { exact: true }),
+  ).toBeVisible({ timeout: 60_000 });
+
+  await page.getByRole("button", { name: "Lưu tiến độ", exact: true }).click();
+  await expect(page.getByText("Đã lưu tiến độ!", { exact: true })).toBeVisible({
+    timeout: 15_000,
   });
-  await expect(tutor.getByText("Đúng", { exact: true }).first()).toBeVisible();
 
-  // 14. Thêm bước 2.
-  await page.getByRole("button", { name: "+ Thêm bước" }).click();
-  await page.locator("ol li textarea").nth(1).fill("x = 5");
-  await page.getByLabel(/Đáp số/).fill("x = 5");
+  await page.goto("/me");
+  await expect(
+    assignmentCard(page).getByText("Đang làm", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/\/10/)).toHaveCount(0);
 
-  // 15. Lưu và nộp bài.
-  await page.getByRole("button", { name: "Lưu tiến độ" }).click();
-  await expect(page.getByText("Đã lưu tiến độ!")).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Nộp bài" }).click();
-  await expect(page.getByText("đã nộp bài thành công", { exact: false })).toBeVisible({
+  await assignmentCard(page).click();
+  await expect(
+    page.getByPlaceholder("Nhập lời giải của em vào đây"),
+  ).toHaveValue(answerText);
+
+  await page.getByRole("button", { name: "Nộp bài", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Nộp bài", exact: true })
+    .click();
+  await expect(page.getByText("Em đã nộp bài thành công!")).toBeVisible({
     timeout: 30_000,
   });
+  await expect(page.getByText("Bài đã nộp, không thể sửa")).toBeVisible();
+  await expect(
+    page.getByPlaceholder("Nhập lời giải của em vào đây"),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Lưu tiến độ" })).toHaveCount(0);
+
+  await page.goto("/me");
+  await expect(
+    assignmentCard(page).getByText("Đã nộp", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/\/10/)).toHaveCount(0);
 });
 
-test("16-17: Lịch sử được lưu — giáo viên xem báo cáo và quá trình", async ({ page }) => {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(teacherEmail);
-  await page.getByLabel("Mật khẩu").fill(teacherPassword);
-  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Tổng quan" })).toBeVisible();
+test("4: Giáo viên xem báo cáo, điểm AI", async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAsTeacher(page);
+  await page.goto(`/assignments/${assignmentId}/report`);
 
-  // 17a. Báo cáo bài tập.
-  const reportUrl = assignmentUrl.replace(/\/assignments\/([^/]+)$/, "/assignments/$1/report");
-  await page.goto(reportUrl);
-  await expect(page.getByText("Tiến độ từng học sinh")).toBeVisible();
-  await expect(page.getByText(`${studentName} 3`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Báo cáo:" })).toBeVisible();
+  const row = page.locator("tr", { hasText: studentName });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("Đã nộp");
 
-  // 17b. Quá trình làm bài của học sinh.
-  await page.getByRole("link", { name: "Xem quá trình →" }).last().click();
-  await expect(page.getByText("Kiến thức cần ôn tập")).toBeVisible();
-  await expect(page.getByText("3x = 20 - 5")).toBeVisible();
-  await expect(page.getByText("Điểm chính thức")).toBeVisible();
+  if (hasOpenAiKey()) {
+    await expect(row).toContainText(/\d+\/10/, { timeout: 90_000 });
+  } else {
+    console.log("Bỏ qua assert điểm AI: thiếu OPENAI_API_KEY");
+  }
 });

@@ -3,12 +3,6 @@ import { getCurrentTeacher } from "@/lib/auth/teacher";
 import { updateClassForTeacher } from "@/lib/db/classes";
 import { updateClassSchema } from "@/lib/validation/schemas";
 
-/**
- * Cập nhật lớp học (đổi tên, đổi khối, đóng lớp).
- * PATCH /api/teacher/classes/[classId]
- *
- * Chỉ chủ sở hữu lớp mới được cập nhật — kiểm tra ở tầng dữ liệu.
- */
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ classId: string }> },

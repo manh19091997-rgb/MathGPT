@@ -1,4 +1,3 @@
-/** Kiểu dữ liệu các bản ghi cơ sở dữ liệu (Phase 2). */
 
 export interface TeacherProfileRow {
   id: string;
@@ -43,7 +42,6 @@ export interface AssignmentRow {
   description: string;
   topic: string;
   start_at: string | null;
-  due_at: string | null;
   max_score: number;
   status: AssignmentStatus;
   ai_enabled: boolean;
@@ -53,35 +51,17 @@ export interface AssignmentRow {
   max_attempts: number;
   allow_edit_after_feedback: boolean;
   answer_open_at: string | null;
-  /** Tài liệu tham khảo cho AI (JSON). */
   reference_materials: Array<{ filename: string; text: string }> | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface QuestionRow {
-  id: string;
-  assignment_id: string;
-  position: number;
   content: string;
-  type: "tu_luan" | "trac_nghiem" | "dien_dau";
-  max_score: number;
+  question_type: "tu_luan" | "trac_nghiem" | "dien_dau";
   expected_answer: string;
   reference_solution: string;
-}
-
-export interface QuestionRubricRow {
-  id: string;
-  question_id: string;
-  expected_steps: string;
   grading_guide: string;
   common_mistakes: string;
   check_method: string;
-}
-
-export interface QuestionHintRow {
-  id: string;
-  question_id: string;
-  level: number;
-  content: string;
+  problem_image_path: string | null;
+  solution_image_path: string | null;
+  hints: Record<string, string>;
+  created_at: string;
+  updated_at: string;
 }

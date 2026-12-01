@@ -15,6 +15,7 @@
     "@supabase/supabase-js": "^2.119.2",
     "@types/katex": "^0.16.8",
     "katex": "^0.19.1",
+    "mathlive": "^0.111.4",
     "next": "16.4.6",
     "pdf-parse": "^2.4.5",
     "react": "19.3.0",

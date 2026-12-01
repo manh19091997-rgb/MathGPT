@@ -4,10 +4,6 @@ import { rateLimit } from "@/lib/rateLimit";
 import { createAuthClient, createServiceClient } from "@/lib/supabase/server";
 import { teacherLoginSchema } from "@/lib/validation/schemas";
 
-/**
- * Đăng nhập giáo viên.
- * POST /api/teacher/login { email, password }
- */
 export async function POST(request: Request) {
   const limit = rateLimit(clientKey(request, "teacher-login"), 10, 10 * 60 * 1000);
   if (!limit.ok) {
@@ -39,7 +35,6 @@ export async function POST(request: Request) {
     return jsonError(401, "invalid_credentials", "Email hoặc mật khẩu không đúng.");
   }
 
-  // Bảo đảm hồ sơ giáo viên tồn tại (trường hợp tài khoản tạo trước khi có hồ sơ).
   const service = createServiceClient();
   const { data: profile } = await service
     .from("teacher_profiles")

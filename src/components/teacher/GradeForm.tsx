@@ -10,10 +10,6 @@ interface GradeFormProps {
   currentNote: string;
 }
 
-/**
- * Phiếu chấm điểm chính thức của giáo viên (Phần IX).
- * AI chỉ đề xuất — giáo viên xác nhận hoặc điều chỉnh điểm cuối cùng.
- */
 export default function GradeForm({
   submissionId,
   maxScore,

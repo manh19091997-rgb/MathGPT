@@ -1,24 +1,25 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 interface JoinFormProps {
-  /** Mã lớp điền sẵn từ đường link tham gia (/join?code=...). */
   initialCode: string;
 }
 
-/**
- * Biểu mẫu tham gia lớp học bằng mã lớp + tên hiển thị — hoạt động
- * thật (Giai đoạn 2): kiểm tra mã lớp với cơ sở dữ liệu, tạo phiên
- * truy cập an toàn (cookie HttpOnly).
- */
+const subscribe = () => () => {};
+const getHydratedSnapshot = () => true;
+const getServerHydratedSnapshot = () => false;
+
 export default function JoinForm({ initialCode }: JoinFormProps) {
-  const router = useRouter();
   const [classCode, setClassCode] = useState(initialCode);
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const hydrated = useSyncExternalStore(
+    subscribe,
+    getHydratedSnapshot,
+    getServerHydratedSnapshot,
+  );
 
   const handleSubmit = async () => {
     setError(null);
@@ -43,8 +44,10 @@ export default function JoinForm({ initialCode }: JoinFormProps) {
         return;
       }
 
-      router.push("/me");
-      router.refresh();
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- đổi phiên phải tải lại trang thật để xóa cache client
+      window.location.assign("/me");
+    } catch {
+      setError("Mất kết nối, em kiểm tra mạng rồi thử lại nhé.");
     } finally {
       setBusy(false);
     }
@@ -94,7 +97,7 @@ export default function JoinForm({ initialCode }: JoinFormProps) {
 
       <button
         type="submit"
-        disabled={busy}
+        disabled={busy || !hydrated}
         className="rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-200 disabled:text-blue-400"
       >
         {busy ? "Đang tham gia…" : "Tham gia lớp"}

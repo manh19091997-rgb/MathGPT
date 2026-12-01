@@ -6,16 +6,11 @@ import EmptyState from "@/components/ui/EmptyState";
 import { requireTeacher } from "@/lib/auth/teacher";
 import { listClassesForTeacher } from "@/lib/db/classes";
 
-/** Trang tạo bài tập mới. */
 export default function NewAssignmentPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="text-2xl font-bold text-blue-950">Tạo bài tập mới</h1>
-        <p className="mt-1 text-sm text-blue-700">
-          Nhập thông tin bài tập, thêm câu hỏi, đáp án chuẩn, hướng dẫn chấm và
-          gợi ý bốn cấp. Đáp án chỉ lưu phía máy chủ.
-        </p>
       </div>
       <Suspense fallback={<p className="text-sm text-blue-600">Đang tải…</p>}>
         <ComposerWithClasses />

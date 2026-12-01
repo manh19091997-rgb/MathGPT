@@ -1,12 +1,7 @@
 import Link from "next/link";
 
 import Header from "@/components/layout/Header";
-import StageNotice from "@/components/ui/StageNotice";
 
-/**
- * Trang chủ MathGPT: giới thiệu sản phẩm và lối vào hai cổng.
- * Giai đoạn 1 – giao diện; dữ liệu thật sẽ có từ Giai đoạn 2.
- */
 export default function Home() {
   return (
     <div className="flex flex-1 flex-col">
@@ -17,17 +12,12 @@ export default function Home() {
             Hệ thống giao bài và gia sư Toán AI
           </h1>
           <p className="mt-2 leading-relaxed text-blue-800">
-            Giáo viên tạo lớp, giao bài tập. Học sinh tự giải từng bước, AI phân
+            Giáo viên tạo lớp, giao bài tập. Học sinh làm bài trong một ô nhập,
+            AI phân
             tích quá trình làm bài, phát hiện lỗi sai và gợi ý cách sửa. Giáo
             viên theo dõi tiến bộ của từng học sinh.
           </p>
         </section>
-
-        <StageNotice>
-          <strong>Giai đoạn 1 – Xây dựng giao diện.</strong> Các nút cần cơ sở dữ
-          liệu (tạo lớp, đăng nhập, nộp bài…) sẽ được kích hoạt từ Giai đoạn 2.
-          Hiện chưa có số liệu hay bài tập thật trong hệ thống.
-        </StageNotice>
 
         <section className="grid gap-4 sm:grid-cols-2">
           <Link
@@ -54,7 +44,7 @@ export default function Home() {
               Cổng học sinh
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-blue-700">
-              Tham gia lớp bằng mã lớp, làm bài theo từng bước và nhận hướng dẫn
+              Tham gia lớp bằng mã lớp, làm bài và nhận hướng dẫn
               từ gia sư AI.
             </p>
             <span className="mt-3 inline-block rounded-full bg-blue-600 px-4 py-1.5 text-sm font-semibold text-white">

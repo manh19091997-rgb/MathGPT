@@ -1,40 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import TutorPanel, {
   type TutorFeedbackView,
 } from "@/components/tutor/TutorPanel";
+import { confirmDialog } from "@/components/ui/ConfirmDialog";
+import FormulaTextarea from "@/components/ui/FormulaTextarea";
+import FullScreenLoading from "@/components/ui/FullScreenLoading";
 import MathText from "@/components/ui/MathText";
-import MathToolbar from "@/components/ui/MathToolbar";
-import { createLocalId } from "@/lib/localId";
 import type { StudentAssignmentView } from "@/lib/db/submissions";
 
-/** Bước giải phía trình duyệt (chưa lưu). */
-interface LocalStep {
-  id: string;
-  content: string;
+function initialAnswer(assignment: StudentAssignmentView): string {
+  return assignment.answer;
 }
-
-/** Trạng thái làm một câu hỏi phía trình duyệt. */
-interface QuestionState {
-  finalAnswer: string;
-  steps: LocalStep[];
-}
-
-function createStepId(): string {
-  return createLocalId("step");
-}
-
-/** Các khu vực trên giao diện làm bài (dùng cho tab trên điện thoại). */
-type PanelId = "problem" | "work" | "tutor";
-
-const PANEL_TABS: ReadonlyArray<{ id: PanelId; label: string }> = [
-  { id: "problem", label: "Đề bài" },
-  { id: "work", label: "Bài làm" },
-  { id: "tutor", label: "Gia sư AI" },
-];
 
 const STATUS_LABELS: Record<string, string> = {
   not_started: "Chưa làm",
@@ -44,158 +25,202 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 interface WorkbenchProps {
-  /** Bài tập theo góc nhìn học sinh (KHÔNG kèm đáp án). */
   assignment: StudentAssignmentView;
-  /** Tên học sinh đang làm bài. */
   studentName: string;
 }
 
-/**
- * Giao diện làm bài ba khu vực (Phần VI.3) — hoạt động thật:
- * chọn câu hỏi, nhập lời giải theo từng bước, lưu tiến độ, nộp bài.
- *
- * Chờ Giai đoạn 5: gửi bước để AI nhận xét (Khu vực C).
- */
+function ProblemContent({
+  assignment,
+  large = false,
+}: {
+  assignment: StudentAssignmentView;
+  large?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      {assignment.description ? (
+        <p className={large ? "text-sm text-blue-700" : "text-xs text-blue-700"}>
+          <MathText text={assignment.description} />
+        </p>
+      ) : null}
+      {assignment.topic ? (
+        <p className={large ? "text-sm text-blue-500" : "text-xs text-blue-500"}>
+          Chủ đề: <MathText text={assignment.topic} />
+        </p>
+      ) : null}
+      <div
+        className={`rounded-2xl border border-blue-100 bg-blue-50/40 px-3 py-2.5 leading-relaxed text-blue-950 ${
+          large ? "text-base" : "text-sm"
+        }`}
+      >
+        <MathText text={assignment.content} />
+      </div>
+      {assignment.problemImagePath ? (
+        assignment.problemImagePath.endsWith(".pdf") ? (
+          <details className="mt-1">
+            <summary className="cursor-pointer text-xs font-medium text-blue-600">
+              Xem file bài tập gốc
+            </summary>
+            <a
+              href={`/api/images/${assignment.problemImagePath}`}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-block text-sm text-blue-600 hover:underline"
+            >
+              Mở file PDF trong tab mới
+            </a>
+          </details>
+        ) : (
+          <details className="mt-1">
+            <summary className="cursor-pointer text-xs font-medium text-blue-600">
+              Xem ảnh đề bài gốc
+            </summary>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={`/api/images/${assignment.problemImagePath}`}
+              alt="Ảnh đề bài"
+              className="mt-2 max-h-72 w-auto rounded-2xl border border-blue-100"
+            />
+          </details>
+        )
+      ) : null}
+    </div>
+  );
+}
+
 export default function Workbench({ assignment, studentName }: WorkbenchProps) {
   const router = useRouter();
   const readOnly =
     assignment.submissionStatus === "submitted" ||
     assignment.submissionStatus === "graded";
 
-  const [activePanel, setActivePanel] = useState<PanelId>("work");
-  const [activeQuestion, setActiveQuestion] = useState(0);
-  const [states, setStates] = useState<Record<string, QuestionState>>(() => {
-    const initial: Record<string, QuestionState> = {};
-    for (const question of assignment.questions) {
-      const savedSteps = question.steps.map((step) => ({
-        id: createStepId(),
-        content: step.content,
-      }));
-      initial[question.id] = {
-        finalAnswer: question.finalAnswer,
-        // Luôn có ít nhất một ô nhập bước để học sinh bắt đầu.
-        steps:
-          savedSteps.length > 0
-            ? savedSteps
-            : [{ id: createStepId(), content: "" }],
-      };
-    }
-    return initial;
-  });
+  const [started, setStarted] = useState(
+    () => assignment.submissionStatus !== "not_started",
+  );
+  const [tutorOpen, setTutorOpen] = useState(false);
+  const [problemOpen, setProblemOpen] = useState(false);
+  const [answer, setAnswer] = useState<string>(() => initialAnswer(assignment));
+  const [statesOwner, setStatesOwner] = useState(studentName);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<TutorFeedbackView | null>(null);
+  const [feedbackStale, setFeedbackStale] = useState(false);
+  if (statesOwner !== studentName) {
+    setStatesOwner(studentName);
+    setAnswer(initialAnswer(assignment));
+    setStarted(assignment.submissionStatus !== "not_started");
+    setTutorOpen(false);
+    setProblemOpen(false);
+    setFeedback(null);
+    setFeedbackStale(false);
+    setMessage(null);
+    setError(null);
+  }
   const [aiUsed, setAiUsed] = useState(false);
   const [tutorLoading, setTutorLoading] = useState(false);
+  const [loading, setLoading] = useState<{
+    label: string;
+    description?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!tutorOpen && !problemOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setTutorOpen(false);
+        setProblemOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [tutorOpen, problemOpen]);
+
+  const run = async (
+    label: string,
+    description: string | undefined,
+    action: () => Promise<void>,
+  ) => {
+    setLoading({ label, description });
+    try {
+      await action();
+    } finally {
+      setLoading(null);
+    }
+  };
   const [tutorError, setTutorError] = useState<string | null>(null);
   const [hintResponse, setHintResponse] = useState<{
     level: number;
     content: string;
   } | null>(null);
 
-  const question = assignment.questions[activeQuestion];
-  const questionState = states[question.id];
-  const stepRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
-  const answerRef = useRef<HTMLInputElement | null>(null);
-
-  const updateState = (questionId: string, patch: Partial<QuestionState>) => {
-    setStates((previous) => ({
-      ...previous,
-      [questionId]: { ...previous[questionId], ...patch },
-    }));
-  };
-
-  const addStep = () => {
-    updateState(question.id, {
-      steps: [...questionState.steps, { id: createStepId(), content: "" }],
-    });
-  };
-
-  const updateStep = (stepId: string, content: string) => {
-    updateState(question.id, {
-      steps: questionState.steps.map((step) =>
-        step.id === stepId ? { ...step, content } : step,
-      ),
-    });
-  };
-
-  const removeStep = (stepId: string) => {
-    if (questionState.steps.length <= 1) return;
-    updateState(question.id, {
-      steps: questionState.steps.filter((step) => step.id !== stepId),
-    });
-  };
-
-  /** Gửi một bước giải để gia sư AI phân tích. */
-  const analyzeStep = async (displayIndex: number) => {
+  const analyzeAnswer = async () => {
     setTutorError(null);
     setHintResponse(null);
 
-    const filled = questionState.steps
-      .map((step, index) => ({ content: step.content.trim(), index }))
-      .filter((step) => step.content.length > 0);
-    const position = filled.findIndex((step) => step.index === displayIndex);
-
-    if (position === -1) {
-      setTutorError("Em cần nhập nội dung bước này trước khi gửi nhé.");
-      setActivePanel("tutor");
+    const content = answer.trim();
+    if (!content) {
+      setTutorError("Em cần nhập nội dung trước khi gửi nhé.");
+      setTutorOpen(true);
       return;
     }
 
     setTutorLoading(true);
-    setActivePanel("tutor");
-    try {
-      const response = await fetch(
-        `/api/student/tutor/${assignment.id}/analyze`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            questionId: question.id,
-            steps: filled.map((step) => ({ content: step.content })),
-            stepIndex: position,
-          }),
-        },
-      );
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        setTutorError(data?.error?.message ?? "Gia sư đang bận, em thử lại nhé.");
-        return;
-      }
-      setFeedback(data.feedback);
-      setAiUsed(Boolean(data.aiUsed));
-    } finally {
-      setTutorLoading(false);
-    }
+    setTutorOpen(true);
+    await run(
+      "AI đang đọc bài làm của em…",
+      "Đang phân tích bài làm",
+      async () => {
+        try {
+          const response = await fetch(
+            `/api/student/tutor/${assignment.id}/analyze`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ answer: content }),
+            },
+          );
+          const data = await response.json().catch(() => null);
+          if (!response.ok) {
+            setTutorError(data?.error?.message ?? "Gia sư đang bận, em thử lại nhé.");
+            return;
+          }
+          setFeedback(data.feedback);
+          setAiUsed(Boolean(data.aiUsed));
+          setFeedbackStale(false);
+        } finally {
+          setTutorLoading(false);
+        }
+      },
+    );
   };
 
-  /** Xin gợi ý cấp N từ gia sư. */
   const requestHint = async (level: number) => {
     setTutorError(null);
     setTutorLoading(true);
-    setActivePanel("tutor");
-    try {
-      const response = await fetch(
-        `/api/student/tutor/${assignment.id}/hint`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ questionId: question.id, level }),
-        },
-      );
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        setTutorError(data?.error?.message ?? "Không lấy được gợi ý, em thử lại nhé.");
-        return;
+    setTutorOpen(true);
+    await run("Đang tìm gợi ý…", `Gợi ý cấp ${level}`, async () => {
+      try {
+        const response = await fetch(
+          `/api/student/tutor/${assignment.id}/hint`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ level }),
+          },
+        );
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          setTutorError(data?.error?.message ?? "Không lấy được gợi ý, em thử lại nhé.");
+          return;
+        }
+        setHintResponse(data.hint);
+      } finally {
+        setTutorLoading(false);
       }
-      setHintResponse(data.hint);
-    } finally {
-      setTutorLoading(false);
-    }
+    });
   };
 
-  /** Chat hỏi đáp trực tiếp với gia sư AI. */
   const chatWithAI = async (
     message: string,
     history: Array<{ role: "student" | "tutor"; content: string }>,
@@ -204,7 +229,6 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        questionId: question.id,
         message,
         history: history.slice(-12),
       }),
@@ -220,309 +244,216 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
     setError(null);
     setMessage(null);
     setBusy(true);
-    try {
-      const response = await fetch(
-        `/api/student/submissions/${assignment.id}/save`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            questions: assignment.questions.map((q) => ({
-              questionId: q.id,
-              finalAnswer: states[q.id].finalAnswer.trim(),
-              steps: states[q.id].steps
-                .filter((step) => step.content.trim().length > 0)
-                .map((step) => ({ content: step.content.trim() })),
-            })),
-          }),
-        },
-      );
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        setError(data?.error?.message ?? "Không lưu được, em thử lại nhé.");
-        return;
+    await run("Đang lưu tiến độ…", undefined, async () => {
+      try {
+        const response = await fetch(
+          `/api/student/submissions/${assignment.id}/save`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ answer: answer.trim() }),
+          },
+        );
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          setError(data?.error?.message ?? "Không lưu được, em thử lại nhé.");
+          return;
+        }
+        setMessage("Đã lưu tiến độ!");
+      } finally {
+        setBusy(false);
       }
-      setMessage("Đã lưu tiến độ!");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const submitWork = async () => {
     setError(null);
     setMessage(null);
-    if (!window.confirm("Nộp bài? Sau khi nộp, em không thể sửa bài nữa.")) {
+    if (
+      !(await confirmDialog({
+        title: "Nộp bài?",
+        message: "Sau khi nộp, em không thể sửa bài nữa.",
+        confirmLabel: "Nộp bài",
+      }))
+    ) {
       return;
     }
     setBusy(true);
-    try {
-      // Lưu lần cuối trước khi nộp.
-      const saveResponse = await fetch(
-        `/api/student/submissions/${assignment.id}/save`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            questions: assignment.questions.map((q) => ({
-              questionId: q.id,
-              finalAnswer: states[q.id].finalAnswer.trim(),
-              steps: states[q.id].steps
-                .filter((step) => step.content.trim().length > 0)
-                .map((step) => ({ content: step.content.trim() })),
-            })),
-          }),
-        },
-      );
-      if (!saveResponse.ok) {
-        const data = await saveResponse.json().catch(() => null);
-        setError(data?.error?.message ?? "Không nộp được bài, em thử lại nhé.");
-        return;
-      }
+    await run("Đang nộp bài…", "Lưu lần cuối rồi nộp", async () => {
+      try {
+        const saveResponse = await fetch(
+          `/api/student/submissions/${assignment.id}/save`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ answer: answer.trim() }),
+          },
+        );
+        if (!saveResponse.ok) {
+          const data = await saveResponse.json().catch(() => null);
+          setError(data?.error?.message ?? "Không nộp được bài, em thử lại nhé.");
+          return;
+        }
 
-      const response = await fetch(
-        `/api/student/submissions/${assignment.id}/submit`,
-        { method: "POST" },
-      );
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        setError(data?.error?.message ?? "Không nộp được bài, em thử lại nhé.");
-        return;
+        const response = await fetch(
+          `/api/student/submissions/${assignment.id}/submit`,
+          { method: "POST" },
+        );
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          setError(data?.error?.message ?? "Không nộp được bài, em thử lại nhé.");
+          return;
+        }
+        setMessage("Em đã nộp bài thành công!");
+        router.refresh();
+      } finally {
+        setBusy(false);
       }
-      setMessage("Em đã nộp bài thành công!");
-      router.refresh();
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
-  return (
-    <div className="flex flex-col gap-4">
-      {/* Tab trên điện thoại — trên máy tính cả ba khu vực hiển thị song song */}
-      <div className="flex gap-1 rounded-full border border-blue-100 bg-white p-1 lg:hidden">
-        {PANEL_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActivePanel(tab.id)}
-            aria-pressed={activePanel === tab.id}
-            className={`flex-1 rounded-full px-3 py-2 text-sm font-medium transition-colors ${
-              activePanel === tab.id
-                ? "bg-blue-600 text-white shadow-sm"
-                : "text-blue-700 hover:bg-blue-50"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+  const startWork = () => {
+    setStarted(true);
+    window.scrollTo({ top: 0 });
+  };
 
-      <div className="grid gap-4 lg:grid-cols-[0.85fr_1.5fr_1fr]">
-        {/* ===== KHU VỰC A – ĐỀ BÀI ===== */}
+  if (!started) {
+    return (
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+        <section className="rounded-3xl border border-blue-100 bg-white px-5 py-6 shadow-sm sm:px-7">
+          <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
+            {assignment.status === "published" ? "Chưa làm" : "Đã đóng"}
+          </span>
+          <div className="mt-4">
+            <ProblemContent assignment={assignment} large />
+          </div>
+        </section>
+        <div className="flex flex-wrap items-center gap-3">
+          {assignment.status === "published" ? (
+            <button
+              type="button"
+              onClick={startWork}
+              className="rounded-2xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              Bắt đầu làm bài →
+            </button>
+          ) : (
+            <p className="text-sm text-blue-700">
+              Bài tập này đã đóng, em không thể làm bài nữa.
+            </p>
+          )}
+          <Link
+            href="/me"
+            className="rounded-2xl border border-blue-200 bg-white px-5 py-3 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+          >
+            Quay lại
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4 pb-24 lg:pb-0">
+      <button
+        type="button"
+        onClick={() => setProblemOpen(true)}
+        className="sticky top-[61px] z-20 flex w-full items-center gap-3 rounded-2xl border border-blue-100 bg-white/95 px-4 py-3 text-left shadow-sm backdrop-blur lg:hidden"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-blue-950">
+            <MathText text={assignment.name} />
+          </span>
+          <span className="mt-0.5 block line-clamp-2 text-xs text-blue-700">
+            <MathText text={assignment.content} />
+          </span>
+        </span>
+        <span className="shrink-0 text-xs font-semibold text-blue-600">
+          Xem đề ›
+        </span>
+      </button>
+
+      <div className="grid gap-4 lg:h-[calc(100dvh_-_7.5rem)] lg:min-h-[26rem] lg:grid-cols-[0.85fr_1.5fr_1fr] lg:grid-rows-[minmax(0,1fr)]">
         <section
           aria-label="Đề bài"
-          className={`${
-            activePanel === "problem" ? "block" : "hidden lg:block"
-          } h-full rounded-3xl border border-blue-100 bg-white px-4 py-4 shadow-sm`}
+          className="hidden min-h-0 flex-col rounded-3xl border border-blue-100 bg-white px-4 py-4 shadow-sm lg:flex"
         >
-          <h2 className="text-base font-semibold text-blue-950">Đề bài</h2>
-
-          <div className="mt-3 flex flex-col gap-2.5">
-            <p className="text-xs font-medium text-blue-900">{assignment.name}</p>
-            {assignment.description ? (
-              <p className="text-xs text-blue-700">{assignment.description}</p>
-            ) : null}
-            <p className="text-xs text-blue-500">
-              {assignment.topic ? `Chủ đề: ${assignment.topic} · ` : ""}
-              {assignment.maxScore} điểm ·{" "}
-              {assignment.dueAt
-                ? `Hạn nộp: ${new Date(assignment.dueAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
-                : "Không giới hạn thời gian"}
+          <h2 className="flex-none text-base font-semibold text-blue-950">
+            Đề bài
+          </h2>
+          <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
+            <p className="text-xs font-medium text-blue-900">
+              <MathText text={assignment.name} />
             </p>
-          </div>
-
-          {/* Chọn câu hỏi */}
-          {assignment.questions.length > 1 ? (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {assignment.questions.map((q, index) => (
-                <button
-                  key={q.id}
-                  type="button"
-                  onClick={() => setActiveQuestion(index)}
-                  aria-pressed={activeQuestion === index}
-                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                    activeQuestion === index
-                      ? "bg-blue-600 text-white shadow-sm"
-                      : "bg-blue-50 text-blue-700 hover:bg-blue-100"
-                  }`}
-                >
-                  Câu {index + 1}
-                </button>
-              ))}
+            <div className="mt-3">
+              <ProblemContent assignment={assignment} />
             </div>
-          ) : null}
-
-          <div className="mt-3 rounded-2xl border border-blue-100 bg-blue-50/40 px-3 py-2.5">
-            <p className="text-xs font-medium text-blue-600">
-              Câu {activeQuestion + 1} ({question.maxScore} điểm)
-            </p>
-            <div className="mt-1 text-sm leading-relaxed text-blue-950">
-              <MathText text={question.content} />
-            </div>
-            {question.problemImagePath ? (
-              question.problemImagePath.endsWith(".pdf") ? (
-                <details className="mt-2">
-                  <summary className="cursor-pointer text-xs font-medium text-blue-600">
-                    📄 Xem file bài tập gốc
-                  </summary>
-                  <a
-                    href={`/api/images/${question.problemImagePath}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-1 inline-block text-sm text-blue-600 hover:underline"
-                  >
-                    Mở file PDF trong tab mới
-                  </a>
-                </details>
-              ) : (
-                <details className="mt-2">
-                  <summary className="cursor-pointer text-xs font-medium text-blue-600">
-                    📎 Xem ảnh đề bài gốc
-                  </summary>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/api/images/${question.problemImagePath}`}
-                    alt="Ảnh đề bài"
-                    className="mt-2 max-h-72 w-auto rounded-2xl border border-blue-100"
-                  />
-                </details>
-              )
-            ) : null}
           </div>
         </section>
 
-        {/* ===== KHU VỰC B – BÀI LÀM ===== */}
         <section
           aria-label="Bài làm"
-          className={`${
-            activePanel === "work" ? "block" : "hidden lg:block"
-          } rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm`}
+          className="flex min-h-0 flex-col rounded-3xl border border-blue-100 bg-white shadow-sm"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xl font-semibold text-blue-950">
-              Bài làm – Câu {activeQuestion + 1}
-            </h2>
-            {!readOnly ? (
-              <button
-                type="button"
-                onClick={addStep}
-                className="rounded-full border border-blue-200 px-3.5 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50"
-              >
-                + Thêm bước
-              </button>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+            <h2 className="text-xl font-semibold text-blue-950">Bài làm</h2>
+
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 font-medium text-blue-700">
+                {STATUS_LABELS[assignment.submissionStatus]}
+              </span>
+              <span className="text-blue-500">Học sinh: {studentName}</span>
+            </div>
+
+            {readOnly ? (
+              <div className="mt-3 rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3 text-sm text-blue-800">
+                {assignment.submittedAt
+                  ? `Em đã nộp bài lúc ${new Date(
+                      assignment.submittedAt,
+                    ).toLocaleString("vi-VN")}.`
+                  : "Em đã nộp bài."}{" "}
+                Em có thể xem lại đề, bài làm và nhận xét bên dưới.
+              </div>
+            ) : null}
+
+            <div className="mt-4 flex flex-col gap-2 rounded-2xl border border-blue-100 bg-blue-50/30 px-4 py-3">
+              <FormulaTextarea
+                value={answer}
+                onChange={(content) => {
+                  setAnswer(content);
+                  setFeedbackStale(true);
+                }}
+                placeholder="Nhập lời giải của em vào đây"
+                rows={6}
+                readOnly={readOnly}
+                errorLine={feedbackStale ? null : feedback?.errorLine}
+              />
+              {!readOnly ? (
+                <button
+                  type="button"
+                  onClick={() => analyzeAnswer()}
+                  disabled={tutorLoading}
+                  className="self-start rounded-2xl border border-blue-200 bg-white px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                >
+                  {tutorLoading ? "Đang gửi…" : "Gửi để nhận xét"}
+                </button>
+              ) : null}
+            </div>
+
+            {message ? (
+              <p role="status" className="mt-3 text-sm text-green-700">
+                {message}
+              </p>
+            ) : null}
+            {error ? (
+              <p role="alert" className="mt-3 text-sm text-red-600">
+                {error}
+              </p>
             ) : null}
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-full bg-blue-50 px-2.5 py-1 font-medium text-blue-700">
-              {STATUS_LABELS[assignment.submissionStatus]}
-            </span>
-            <span className="text-blue-500">
-              Học sinh: {studentName}
-              {readOnly ? " · Bài đã nộp, không thể sửa" : ""}
-            </span>
-          </div>
-
-          <ol className="mt-4 flex flex-col gap-4">
-            {questionState.steps.map((step, index) => (
-              <li
-                key={step.id}
-                className="flex flex-col gap-2 rounded-2xl border border-blue-100 bg-blue-50/30 px-4 py-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-base font-semibold text-blue-900">
-                    Bước {index + 1}
-                  </span>
-                  {!readOnly ? (
-                    <button
-                      type="button"
-                      onClick={() => removeStep(step.id)}
-                      disabled={questionState.steps.length <= 1}
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${
-                        questionState.steps.length <= 1
-                          ? "cursor-not-allowed bg-blue-50 text-blue-300"
-                          : "bg-red-50 text-red-600 hover:bg-red-100"
-                      }`}
-                    >
-                      Xóa
-                    </button>
-                  ) : null}
-                </div>
-                <MathToolbar
-                  getTarget={() => stepRefs.current[step.id] ?? null}
-                  previewText={step.content}
-                />
-                <textarea
-                  value={step.content}
-                  onChange={(event) => updateStep(step.id, event.target.value)}
-                  ref={(element) => {
-                    stepRefs.current[step.id] = element;
-                  }}
-                  placeholder="Em hãy viết bước giải của em vào đây"
-                  rows={5}
-                  maxLength={8000}
-                  readOnly={readOnly}
-                  className="resize-y rounded-2xl border border-blue-200 bg-white px-4 py-3 text-base text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:outline-none read-only:bg-blue-50/40"
-                />
-                {!readOnly ? (
-                  <button
-                    type="button"
-                    onClick={() => analyzeStep(index)}
-                    disabled={tutorLoading}
-                    className="self-start rounded-2xl border border-blue-200 bg-white px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
-                  >
-                    {tutorLoading ? "Đang gửi…" : "Gửi bước để nhận xét"}
-                  </button>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-
-          {/* Đáp số cuối cùng */}
-          <label className="mt-4 flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-blue-900">
-              Đáp số / kết quả cuối cùng của câu {activeQuestion + 1}
-            </span>
-            <MathToolbar
-              getTarget={() => answerRef.current}
-              previewText={questionState.finalAnswer}
-            />
-            <input
-              type="text"
-              value={questionState.finalAnswer}
-              onChange={(event) =>
-                updateState(question.id, { finalAnswer: event.target.value })
-              }
-              ref={answerRef}
-              placeholder="Nhập đáp số của em vào đây"
-              maxLength={8000}
-              readOnly={readOnly}
-              className="rounded-2xl border border-blue-200 bg-white px-4 py-2.5 text-base text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:outline-none read-only:bg-blue-50/40"
-            />
-          </label>
-
-          {message ? (
-            <p role="status" className="mt-3 text-sm text-green-700">
-              {message}
-            </p>
-          ) : null}
-          {error ? (
-            <p role="alert" className="mt-3 text-sm text-red-600">
-              {error}
-            </p>
-          ) : null}
-
           {!readOnly ? (
-            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-blue-100 pt-4">
+            <div className="hidden flex-none flex-wrap items-center gap-2 border-t border-blue-100 px-5 py-4 lg:flex">
               <button
                 type="button"
                 onClick={saveProgress}
@@ -546,31 +477,113 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
           ) : null}
         </section>
 
-        {/* ===== KHU VỰC C – GIA SƯ AI ===== */}
-        <div className={activePanel === "tutor" ? "block" : "hidden lg:block"}>
-          <TutorPanel
-            feedback={feedback}
-            aiUsed={aiUsed}
-            loading={tutorLoading}
-            error={tutorError}
-            hintsEnabled={assignment.hintsEnabled}
-            maxHintLevel={assignment.maxHintLevel}
-            readOnly={readOnly}
-            onAnalyzeLatestStep={() => {
-              const lastIndex = questionState.steps.reduce(
-                (last, step, index) =>
-                  step.content.trim().length > 0 ? index : last,
-                -1,
-              );
-              analyzeStep(lastIndex === -1 ? 0 : lastIndex);
-            }}
-            onRequestHint={requestHint}
-            hintResponse={hintResponse}
-            onChat={chatWithAI}
-            chatEnabled={assignment.aiEnabled}
-          />
+        <div
+          className={`fixed inset-x-0 bottom-0 z-40 flex h-[80dvh] flex-col rounded-t-3xl border-t border-blue-100 bg-white shadow-2xl transition-transform duration-200 lg:static lg:z-auto lg:h-auto lg:translate-y-0 lg:rounded-3xl lg:border lg:border-blue-100 lg:shadow-sm ${
+            tutorOpen ? "translate-y-0" : "invisible translate-y-full lg:visible"
+          }`}
+        >
+          <div className="flex flex-none items-center justify-end border-b border-blue-100 px-4 py-2 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setTutorOpen(false)}
+              aria-label="Đóng gia sư"
+              className="rounded-full px-3 py-1 text-lg text-blue-500 hover:bg-blue-50"
+            >
+              ×
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 p-3 lg:p-0">
+            <TutorPanel
+              feedback={feedback}
+              aiUsed={aiUsed}
+              loading={tutorLoading}
+              error={tutorError}
+              hintsEnabled={assignment.hintsEnabled}
+              maxHintLevel={assignment.maxHintLevel}
+              readOnly={readOnly}
+              onAnalyze={() => analyzeAnswer()}
+              onRequestHint={requestHint}
+              hintResponse={hintResponse}
+              onChat={chatWithAI}
+              chatEnabled={assignment.aiEnabled}
+            />
+          </div>
         </div>
       </div>
+
+      {tutorOpen ? (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          onClick={() => setTutorOpen(false)}
+          aria-hidden="true"
+        />
+      ) : null}
+
+      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-2 border-t border-blue-100 bg-white px-4 py-3 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setTutorOpen(true)}
+          className="rounded-2xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+        >
+          Gia sư AI
+        </button>
+        {!readOnly ? (
+          <>
+            <button
+              type="button"
+              onClick={saveProgress}
+              disabled={busy}
+              className="rounded-2xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+            >
+              {busy ? "Đang lưu…" : "Lưu tiến độ"}
+            </button>
+            <button
+              type="button"
+              onClick={submitWork}
+              disabled={busy}
+              className="ml-auto rounded-2xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {busy ? "Đang nộp…" : "Nộp bài"}
+            </button>
+          </>
+        ) : null}
+      </div>
+
+      {problemOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Đề bài"
+          className="fixed inset-0 z-50 flex flex-col bg-white lg:hidden"
+        >
+          <div className="flex flex-none items-center justify-between border-b border-blue-100 px-4 py-3">
+            <h2 className="text-base font-semibold text-blue-950">Đề bài</h2>
+            <button
+              type="button"
+              onClick={() => setProblemOpen(false)}
+              aria-label="Đóng đề bài"
+              className="rounded-full px-3 py-1 text-lg text-blue-500 hover:bg-blue-50"
+            >
+              ×
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <p className="text-sm font-medium text-blue-900">
+              <MathText text={assignment.name} />
+            </p>
+            <div className="mt-3">
+              <ProblemContent assignment={assignment} large />
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {loading ? (
+        <FullScreenLoading
+          label={loading.label}
+          description={loading.description}
+        />
+      ) : null}
     </div>
   );
 }

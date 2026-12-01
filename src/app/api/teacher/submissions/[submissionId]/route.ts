@@ -3,13 +3,6 @@ import { getCurrentTeacher } from "@/lib/auth/teacher";
 import { setSubmissionScore } from "@/lib/db/reports";
 import { gradeSubmissionSchema } from "@/lib/validation/schemas";
 
-/**
- * Giáo viên xác nhận/điều chỉnh điểm chính thức cho một bài nộp.
- * PATCH /api/teacher/submissions/[submissionId]
- *
- * Nguyên tắc (Phần IX): điểm cuối cùng do GIÁO VIÊN quyết định —
- * AI không bao giờ tự chấm điểm chính thức.
- */
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ submissionId: string }> },

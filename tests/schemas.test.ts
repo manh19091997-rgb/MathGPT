@@ -64,10 +64,9 @@ describe("Kiểm tra dữ liệu lớp học", () => {
 });
 
 describe("Kiểm tra dữ liệu bài tập", () => {
-  const validQuestion = {
+  const validProblem = {
     content: "Giải phương trình 3x + 5 = 20",
     type: "tu_luan" as const,
-    maxScore: 10,
     hints: { 1: "Gợi nhớ", 2: "", 3: "", 4: "" },
   };
 
@@ -83,12 +82,12 @@ describe("Kiểm tra dữ liệu bài tập", () => {
       showSolutionAfterSubmit: false,
       maxAttempts: 3,
       allowEditAfterFeedback: true,
-      questions: [validQuestion],
+      problem: validProblem,
     });
     expect(result.success).toBe(true);
   });
 
-  it("bắt buộc có ít nhất một câu hỏi", () => {
+  it("từ chối bài tập thiếu đề bài", () => {
     const result = createAssignmentSchema.safeParse({
       classId: "71e566ff-d190-4223-b19a-2466add2aa98",
       name: "Bài 1",
@@ -100,7 +99,24 @@ describe("Kiểm tra dữ liệu bài tập", () => {
       showSolutionAfterSubmit: false,
       maxAttempts: 3,
       allowEditAfterFeedback: true,
-      questions: [],
+      problem: { ...validProblem, content: "" },
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("từ chối mảng questions kiểu cũ — mỗi bài đúng một đề", () => {
+    const result = createAssignmentSchema.safeParse({
+      classId: "71e566ff-d190-4223-b19a-2466add2aa98",
+      name: "Bài 1",
+      maxScore: 10,
+      status: "draft",
+      aiEnabled: true,
+      hintsEnabled: true,
+      maxHintLevel: 2,
+      showSolutionAfterSubmit: false,
+      maxAttempts: 3,
+      allowEditAfterFeedback: true,
+      questions: [validProblem],
     });
     expect(result.success).toBe(false);
   });
@@ -117,7 +133,7 @@ describe("Kiểm tra dữ liệu bài tập", () => {
       showSolutionAfterSubmit: false,
       maxAttempts: 3,
       allowEditAfterFeedback: true,
-      questions: [validQuestion],
+      problem: validProblem,
     });
     expect(result.success).toBe(false);
   });
@@ -125,8 +141,8 @@ describe("Kiểm tra dữ liệu bài tập", () => {
 
 describe("Kiểm tra gợi ý và chấm điểm", () => {
   it("từ chối cấp gợi ý ngoài 1–4", () => {
-    expect(hintRequestSchema.safeParse({ questionId: "71e566ff-d190-4223-b19a-2466add2aa98", level: 0 }).success).toBe(false);
-    expect(hintRequestSchema.safeParse({ questionId: "71e566ff-d190-4223-b19a-2466add2aa98", level: 5 }).success).toBe(false);
+    expect(hintRequestSchema.safeParse({ level: 0 }).success).toBe(false);
+    expect(hintRequestSchema.safeParse({ level: 5 }).success).toBe(false);
   });
 
   it("từ chối điểm âm hoặc quá lớn", () => {

@@ -3,12 +3,6 @@ import { getCurrentStudent } from "@/lib/auth/studentSession";
 import { saveProgressForStudent } from "@/lib/db/submissions";
 import { saveProgressSchema } from "@/lib/validation/schemas";
 
-/**
- * Lưu tiến độ làm bài của học sinh (từng bước giải, câu trả lời).
- * POST /api/student/submissions/[assignmentId]/save
- *
- * Chỉ lưu vào bài nộp CỦA CHÍNH học sinh trong phiên hiện tại.
- */
 export async function POST(
   request: Request,
   context: { params: Promise<{ assignmentId: string }> },
@@ -32,11 +26,7 @@ export async function POST(
   const result = await saveProgressForStudent(
     student,
     assignmentId,
-    parsed.data.questions.map((question) => ({
-      questionId: question.questionId,
-      finalAnswer: question.finalAnswer ?? "",
-      steps: question.steps.map((step) => ({ content: step.content })),
-    })),
+    parsed.data.answer,
   );
 
   if (result === "already_submitted") {

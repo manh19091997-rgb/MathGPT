@@ -6,13 +6,6 @@ import {
   uploadImage,
 } from "@/lib/storage";
 
-/**
- * Giáo viên tải ảnh bài tập / ảnh lời giải lên.
- * POST /api/teacher/uploads  (multipart/form-data, trường "image")
- *
- * Ảnh lưu trong kho RIÊNG TƯ — không ai xem trực tiếp được;
- * việc hiển thị đi qua /api/images có kiểm tra quyền.
- */
 export async function POST(request: Request) {
   const teacher = await getCurrentTeacher();
   if (!teacher) return jsonError(401, "unauthorized", "Vui lòng đăng nhập.");

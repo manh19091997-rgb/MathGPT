@@ -6,15 +6,8 @@ import EmptyState from "@/components/ui/EmptyState";
 import StageNotice from "@/components/ui/StageNotice";
 import { requireTeacher } from "@/lib/auth/teacher";
 import { getStudentReport } from "@/lib/db/reports";
-import { ERROR_KIND_LABELS, STEP_STATUS_LABELS } from "@/types/domain";
+import { STEP_STATUS_LABELS } from "@/types/domain";
 
-/**
- * Trang chi tiết từng học sinh (Phần X – đặc tả):
- * danh sách bài tập, tiến độ, lịch sử làm bài, các bước sai,
- * gợi ý đã sử dụng, kiến thức cần ôn tập.
- *
- * `instant = false`: tuyến động chờ máy chủ trả trọn trang.
- */
 export const instant = false;
 
 export default function StudentDetailPage({
@@ -74,34 +67,16 @@ async function StudentView({
           </p>
         ) : (
           <div className="mt-2 flex flex-wrap gap-2">
-            {report.reviewTopics.map((topic) => (
-              <span
-                key={topic}
-                className="rounded-full bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800"
-              >
-                {topic}
-              </span>
-            ))}
+                {report.reviewTopics.map((topic) => (
+                  <span
+                    key={topic}
+                    className="rounded-full bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800"
+                  >
+                    <MathText text={topic} />
+                  </span>
+                ))}
           </div>
         )}
-
-        {report.errorKindCounts.length > 0 ? (
-          <div className="mt-4">
-            <p className="text-xs font-medium text-blue-600">
-              Các loại lỗi đã ghi nhận
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {report.errorKindCounts.map((item) => (
-                <span
-                  key={item.kind}
-                  className="rounded-full bg-red-50 px-3 py-1 text-xs font-medium text-red-700"
-                >
-                  {ERROR_KIND_LABELS[item.kind] ?? item.kind}: {item.count}
-                </span>
-              ))}
-            </div>
-          </div>
-        ) : null}
       </section>
 
       {/* ===== Lịch sử làm bài ===== */}
@@ -119,10 +94,14 @@ async function StudentView({
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 className="text-lg font-semibold text-blue-950">
-                  {work.assignmentName}
+                  <MathText text={work.assignmentName} />
                 </h2>
                 <p className="mt-1 text-xs text-blue-500">
-                  {work.topic ? `Chủ đề: ${work.topic} · ` : ""}
+                  {work.topic ? (
+                    <>
+                      Chủ đề: <MathText text={work.topic} /> ·{" "}
+                    </>
+                  ) : null}
                   Trạng thái:{" "}
                   {work.submissionStatus === "graded"
                     ? "Đã chấm"
@@ -136,67 +115,63 @@ async function StudentView({
               </div>
             </div>
 
-            {work.questions.map((question, questionIndex) => (
-              <div
-                key={questionIndex}
-                className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/30 px-4 py-3"
-              >
-                <p className="text-sm font-medium text-blue-950">
-                  Câu {questionIndex + 1}: {question.content}
-                </p>
-                <div className="mt-1 text-xs text-blue-600">
-                  Đáp số:{" "}
-                  <MathText text={question.finalAnswer || "(chưa có)"} />
-                </div>
+            <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/30 px-4 py-3">
+              <p className="text-sm font-medium text-blue-950">
+                <MathText text={work.problemContent} />
+              </p>
 
-                <ol className="mt-3 flex flex-col gap-3">
-                  {question.steps.map((step, stepIndex) => (
-                    <li key={stepIndex} className="rounded-2xl bg-white px-3 py-2">
-                      <div className="text-sm text-blue-950">
-                        <strong>Bước {stepIndex + 1}:</strong>{" "}
-                        <MathText text={step.content} />
-                      </div>
-                      {step.feedbacks.map((feedback, feedbackIndex) => (
-                        <div
-                          key={feedbackIndex}
-                          className="mt-2 rounded-xl border border-blue-100 bg-blue-50/40 px-3 py-2"
-                        >
-                          <p className="text-xs">
-                            <span
-                              className={`font-semibold ${
-                                feedback.stepStatus === "CORRECT"
-                                  ? "text-green-700"
-                                  : feedback.stepStatus === "INCORRECT"
-                                    ? "text-red-600"
-                                    : "text-blue-700"
-                              }`}
-                            >
-                              {STEP_STATUS_LABELS[
-                                feedback.stepStatus as keyof typeof STEP_STATUS_LABELS
-                              ] ?? feedback.stepStatus}
-                            </span>
-                            {feedback.errorKind ? (
-                              <span className="text-red-600">
-                                {" "}
-                                · {ERROR_KIND_LABELS[feedback.errorKind] ?? feedback.errorKind}
-                              </span>
-                            ) : null}
-                          </p>
-                          <p className="mt-1 text-xs text-blue-800">
-                            {feedback.comment}
-                          </p>
-                          {feedback.guidingQuestion ? (
-                            <p className="mt-1 text-xs italic text-blue-600">
-                              Gợi mở: {feedback.guidingQuestion}
-                            </p>
-                          ) : null}
-                        </div>
-                      ))}
-                    </li>
-                  ))}
-                </ol>
+              <div className="mt-3 rounded-2xl bg-white px-3 py-2">
+                <p className="text-xs font-medium text-blue-600">Bài làm</p>
+                {work.answer ? (
+                  <div className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-blue-950">
+                    <MathText text={work.answer} />
+                  </div>
+                ) : (
+                  <p className="mt-1 text-sm text-blue-400">Chưa có bài làm.</p>
+                )}
               </div>
-            ))}
+
+              {work.feedbacks.length > 0 ? (
+                <div className="mt-3 flex flex-col gap-2">
+                  {work.feedbacks.map((feedback, feedbackIndex) => (
+                    <div
+                      key={feedbackIndex}
+                      className="rounded-2xl border border-blue-100 bg-white px-3 py-2"
+                    >
+                      <p className="text-xs">
+                        <span
+                          className={`font-semibold ${
+                            feedback.stepStatus === "CORRECT"
+                              ? "text-green-700"
+                              : feedback.stepStatus === "INCORRECT"
+                                ? "text-red-600"
+                                : "text-blue-700"
+                          }`}
+                        >
+                          {STEP_STATUS_LABELS[
+                            feedback.stepStatus as keyof typeof STEP_STATUS_LABELS
+                          ] ?? feedback.stepStatus}
+                        </span>
+                        {feedback.errorLocation ? (
+                          <span className="text-blue-500"> · Vị trí: </span>
+                        ) : null}
+                        {feedback.errorLocation ? (
+                          <MathText text={feedback.errorLocation} />
+                        ) : null}
+                      </p>
+                      <p className="mt-1 text-xs text-blue-800">
+                        <MathText text={feedback.comment} />
+                      </p>
+                      {feedback.guidingQuestion ? (
+                        <p className="mt-1 text-xs italic text-blue-600">
+                          Gợi mở: <MathText text={feedback.guidingQuestion} />
+                        </p>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
 
             {work.submissionStatus !== "in_progress" ? (
               <div className="mt-4">

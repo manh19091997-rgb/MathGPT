@@ -1,12 +1,7 @@
 interface LogoProps {
-  /** Kích thước (px) của logo. */
   size?: number;
 }
 
-/**
- * Logo MathGPT: nền bo tròn chuyển sắc xanh dương,
- * hình dấu căn (√) tượng trưng cho Toán học.
- */
 export default function Logo({ size = 40 }: LogoProps) {
   return (
     <svg

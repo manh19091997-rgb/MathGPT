@@ -6,14 +6,7 @@ import MathText from "@/components/ui/MathText";
 import StageNotice from "@/components/ui/StageNotice";
 import { requireTeacher } from "@/lib/auth/teacher";
 import { getAssignmentReport } from "@/lib/db/reports";
-import { ERROR_KIND_LABELS } from "@/types/domain";
 
-/**
- * Báo cáo chi tiết một bài tập (Phần X – đặc tả):
- * tiến độ từng học sinh, câu hỏi sai nhiều, lỗi sai phổ biến.
- *
- * `instant = false`: tuyến động chờ máy chủ trả trọn trang.
- */
 export const instant = false;
 
 export default function AssignmentReportPage({
@@ -56,7 +49,7 @@ async function ReportView({
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold text-blue-950">
-          Báo cáo: {report.name}
+          Báo cáo: <MathText text={report.name} />
         </h1>
         <p className="mt-1 text-sm text-blue-700">
           <Link
@@ -115,9 +108,10 @@ async function ReportView({
                 <tr className="border-b border-blue-100 text-xs text-blue-600">
                   <th className="py-2 pr-4 font-medium">Học sinh</th>
                   <th className="py-2 pr-4 font-medium">Trạng thái</th>
-                  <th className="py-2 pr-4 font-medium">Số bước</th>
+                  <th className="py-2 pr-4 font-medium">Số dòng</th>
                   <th className="py-2 pr-4 font-medium">Gợi ý</th>
                   <th className="py-2 pr-4 font-medium">Nhận xét AI</th>
+                  <th className="py-2 pr-4 font-medium">Đề xuất AI</th>
                   <th className="py-2 pr-4 font-medium">Điểm</th>
                   <th className="py-2 font-medium">Chi tiết</th>
                 </tr>
@@ -135,13 +129,23 @@ async function ReportView({
                       {STATUS_LABELS[student.status] ?? student.status}
                     </td>
                     <td className="py-2.5 pr-4 text-blue-700">
-                      {student.stepCount}
+                      {student.lineCount}
                     </td>
                     <td className="py-2.5 pr-4 text-blue-700">
                       {student.hintCount}
                     </td>
                     <td className="py-2.5 pr-4 text-blue-700">
                       {student.feedbackCount}
+                    </td>
+                    <td
+                      className="py-2.5 pr-4 text-blue-700"
+                      title={
+                        student.aiEval
+                          ? `Đáp án đúng: ${student.aiEval.finalCorrect ? "có" : "chưa"} · Dùng ${student.aiEval.hintCount} gợi ý`
+                          : undefined
+                      }
+                    >
+                      {student.aiEval ? `${student.aiEval.score}/10` : "—"}
                     </td>
                     <td className="py-2.5 pr-4 text-blue-700">
                       {student.score !== null
@@ -164,52 +168,29 @@ async function ReportView({
         )}
       </section>
 
-      {/* ===== Câu hỏi sai nhiều ===== */}
+      {/* ===== Kết quả phân tích ===== */}
       <section className="rounded-3xl border border-blue-100 bg-white px-6 py-5 shadow-sm">
         <h2 className="text-lg font-semibold text-blue-950">
-          Câu hỏi có tỷ lệ sai cao
+          Kết quả phân tích
         </h2>
-        {report.questionStats.length === 0 ? (
+        {!report.problemStat ? (
           <p className="mt-3 text-sm text-blue-600">Chưa có dữ liệu phân tích.</p>
         ) : (
-          <ul className="mt-3 flex flex-col divide-y divide-blue-50">
-            {report.questionStats.map((question) => (
-              <li key={question.questionId} className="py-3">
-                <div className="text-sm font-medium text-blue-950">
-                  Câu {question.position}: <MathText text={question.content} />
-                </div>
-                <p className="mt-1 text-xs text-blue-600">
-                  {question.analyzedSteps} bước đã phân tích ·{" "}
-                  <strong className="text-green-700">
-                    {question.correctSteps} đúng
-                  </strong>{" "}
-                  ·{" "}
-                  <strong className="text-red-600">
-                    {question.incorrectSteps} sai
-                  </strong>
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {/* ===== Lỗi sai phổ biến ===== */}
-      <section className="rounded-3xl border border-blue-100 bg-white px-6 py-5 shadow-sm">
-        <h2 className="text-lg font-semibold text-blue-950">Lỗi sai phổ biến</h2>
-        {report.errorKinds.length === 0 ? (
-          <p className="mt-3 text-sm text-blue-600">Chưa ghi nhận lỗi nào.</p>
-        ) : (
-          <ul className="mt-3 flex flex-col gap-2">
-            {report.errorKinds.map((item) => (
-              <li key={item.kind} className="flex items-center gap-2 text-sm">
-                <span className="rounded-full bg-red-50 px-3 py-1 font-medium text-red-700">
-                  {ERROR_KIND_LABELS[item.kind] ?? item.kind}
-                </span>
-                <span className="text-blue-600">{item.count} lần</span>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-3">
+            <div className="text-sm font-medium text-blue-950">
+              <MathText text={report.problemStat.content} />
+            </div>
+            <p className="mt-1 text-xs text-blue-600">
+              {report.problemStat.analyzedCount} lần phân tích ·{" "}
+              <strong className="text-green-700">
+                {report.problemStat.correctCount} đúng
+              </strong>{" "}
+              ·{" "}
+              <strong className="text-red-600">
+                {report.problemStat.incorrectCount} sai
+              </strong>
+            </p>
+          </div>
         )}
       </section>
 

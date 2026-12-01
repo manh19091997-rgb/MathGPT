@@ -1,6 +1,6 @@
 # CHECKLIST TRIỂN KHAI LÊN INTERNET
 
-Tài liệu chuẩn bị cho Giai đoạn 7 – triển khai thật (khi bạn sẵn sàng).
+Tài liệu triển khai lên Internet (khi bạn sẵn sàng).
 **Không tự ý triển khai khi chưa có sự đồng ý của bạn.**
 
 ---

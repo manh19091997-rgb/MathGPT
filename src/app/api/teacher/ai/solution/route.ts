@@ -4,13 +4,6 @@ import { jsonError, jsonOk } from "@/lib/api";
 import { getCurrentTeacher } from "@/lib/auth/teacher";
 import { generateSolutionDraft } from "@/lib/ai/vision";
 
-/**
- * AI tạo lời giải tự động (bản nháp) cho một đề bài.
- * POST /api/teacher/ai/solution
- * Body: { content, grade?, topic? }
- *
- * Giáo viên xem, sửa và duyệt trước khi dùng với học sinh.
- */
 const solutionSchema = z.object({
   content: z
     .string()
