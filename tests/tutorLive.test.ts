@@ -35,7 +35,7 @@ describe.skipIf(!hasKey)("gia sư AI — request thật", () => {
       console.log("analyze:", JSON.stringify(fb));
       expect(["CORRECT", "PARTIALLY_CORRECT"]).toContain(fb.stepStatus);
       if (fb.stepStatus !== "CORRECT") {
-        expect(fb.errorKind).toBe("PRESENTATION_ERROR");
+        expect(["PRESENTATION_ERROR", "INCOMPLETE"]).toContain(fb.errorKind);
       }
       expect(fb.errorKind).not.toBe("ALGEBRA_ERROR");
       expect(fb.errorKind).not.toBe("CALCULATION_ERROR");
@@ -93,6 +93,43 @@ describe.skipIf(!hasKey)("gia sư AI — request thật", () => {
       expect(fb.explanation ?? "").toMatch(
         /phần đúng[\s\S]*\n[\s\S]*phần sai/i,
       );
+    },
+    60_000,
+  );
+
+  it(
+    "có lời giải nhưng thiếu bước → PARTIALLY + INCOMPLETE, nêu tên bước thiếu",
+    async () => {
+      const verification = {
+        method: "system_substitution" as const,
+        status: "verified" as const,
+        definiteError: false,
+        detail: "Thay (x = 4, y = -3) vào hệ: cả hai phương trình thỏa — nghiệm đúng.",
+      };
+      const fb = reconcileFeedback(
+        await analyzeAnswerWithAI({
+          problemContent:
+            "Giải hệ phương trình bằng phép cộng đại số: $$\\begin{cases} 3x + 2y = 6 \\\\ 2x - 2y = 14 \\end{cases}$$",
+          expectedAnswer: "x = 4, y = -3",
+          referenceSolution:
+            "Cộng hai vế hai phương trình: 5x = 20 nên x = 4; thay vào được y = -3.",
+          gradingGuide: "",
+          commonMistakes: "",
+          lines: ["5x = 20", "x = 4, y = -3"],
+          errorLine: null,
+          verification,
+          errorRepeatCount: 0,
+          maxHintLevel: 2,
+          referenceMaterials: [],
+        }),
+        verification,
+      );
+      console.log("answerOnly-thin:", JSON.stringify(fb));
+      expect(fb.stepStatus).toBe("PARTIALLY_CORRECT");
+      expect(fb.errorKind).toBe("INCOMPLETE");
+      expect(fb.comment).toMatch(/thiếu|bổ sung/i);
+      expect(fb.guidingQuestion).not.toBeNull();
+      expect(fb.comment).not.toMatch(/PHẦN SAI/);
     },
     60_000,
   );

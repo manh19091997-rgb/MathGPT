@@ -34,10 +34,14 @@ export function evalSystem(input: {
   content: string;
   expectedAnswer: string;
   commonMistakes: string;
+  referenceSolution?: string;
+  gradingGuide?: string;
 }): string {
   return `Bạn chấm bài làm học sinh dưới đây theo thang điểm 0–10 (lấy 0,5). Chỉ chấm phần HỌC SINH TỰ LÀM; phần hướng dẫn/gợi ý đã dùng ghi riêng, không tính vào điểm.
 Đề: ${input.content}
 Đáp án: ${input.expectedAnswer || "(chưa có)"}
+Lời giải mẫu đúng chuẩn của giáo viên (căn cứ chấm tiến trình từng bước; học sinh làm cách khác vẫn đúng nếu đầy đủ): ${input.referenceSolution || "(chưa có)"}
+Hướng dẫn chấm của giáo viên: ${input.gradingGuide || "(chưa có)"}
 Sai lầm có sẵn: ${input.commonMistakes || "(không có)"}. "errors" = các sai lầm trong danh sách này mà học sinh THẬT SỰ mắc (chép nguyên văn), có thể rỗng. KHÔNG bịa lỗi ngoài danh sách.
 final_correct = học sinh tự đi tới kết luận đúng VÀ đúng vị trí từng biến (đúng giá trị nhưng đảo vị trí x, y chưa phải đúng).
 Học sinh có thể giải cách khác lời giải mẫu: cách khác mà đúng và đầy đủ → điểm tối đa; chỉ trừ khi thiếu sót, tính sai hoặc lập luận sai.

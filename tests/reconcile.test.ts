@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   ensureExplanationLines,
   reconcileFeedback,
-  type TutorFeedback,
 } from "@/lib/ai/feedback";
+import { makeFeedback } from "./helpers/feedback";
 
 /**
  * Kiểm thử chốt chặn an toàn: kết quả kiểm chứng toán học LUÔN
@@ -25,20 +25,6 @@ const definiteError = {
   definiteError: true,
   detail: "Phần biến đổi KHÔNG giữ nguyên nghiệm so với đề bài.",
 };
-
-function makeFeedback(patch: Partial<TutorFeedback>): TutorFeedback {
-  return {
-    stepStatus: "NOT_VERIFIED",
-    errorKind: null,
-    comment: "",
-    errorLocation: null,
-    explanation: null,
-    guidingQuestion: null,
-    nextHint: null,
-    verificationStatus: "unverified",
-    ...patch,
-  };
-}
 
 describe("Chốt chặn: kiểm chứng toán học thắng AI", () => {
   it("không cho phép AI chấm SAI bước mà kiểm chứng xác nhận ĐÚNG", () => {
@@ -103,6 +89,39 @@ describe("Chốt chặn: kiểm chứng toán học thắng AI", () => {
     expect(result.stepStatus).toBe("CORRECT");
     expect(result.errorKind).toBeNull();
     expect(result.comment).toContain("đúng");
+  });
+
+  it("verified + AI INCORRECT có errorLine → CORRECT và XÓA errorLine (chấm đỏ)", () => {
+    const aiSaidWrong = makeFeedback({
+      stepStatus: "INCORRECT",
+      errorKind: "CALCULATION_ERROR",
+      errorLocation: "x = 4, y=3",
+      errorLine: 2,
+    });
+    const result = reconcileFeedback(aiSaidWrong, verified);
+    expect(result.stepStatus).toBe("CORRECT");
+    expect(result.errorLine).toBeNull();
+    expect(result.errorLocation).toBeNull();
+  });
+
+  it("comment đúng KHÔNG chứa chi tiết nghiệm (không lộ đáp án)", () => {
+    const aiSaidWrong = makeFeedback({ stepStatus: "INCORRECT" });
+    const result = reconcileFeedback(aiSaidWrong, verified);
+    expect(result.comment).toBe("Bài làm của em đúng rồi nhé!");
+    expect(result.comment).not.toContain("x = 4");
+    expect(result.comment).not.toContain("-3");
+  });
+
+  it("PARTIALLY + errorKind null → GIỮ nguyên (AI phán thiếu chi tiết, không phải lỗi toán)", () => {
+    const aiSaidPartial = makeFeedback({
+      stepStatus: "PARTIALLY_CORRECT",
+      comment: "Em đã có bước 5x = 20 nhưng thiếu bước cộng hai phương trình.",
+      guidingQuestion: "Bước tiếp theo là gì?",
+    });
+    const result = reconcileFeedback(aiSaidPartial, verified);
+    expect(result.stepStatus).toBe("PARTIALLY_CORRECT");
+    expect(result.comment).toContain("thiếu bước");
+    expect(result.guidingQuestion).toBe("Bước tiếp theo là gì?");
   });
 });
 

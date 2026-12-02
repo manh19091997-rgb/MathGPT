@@ -80,4 +80,22 @@ describe("evalSystem — prompt chấm thang 10", () => {
     const p = evalSystem({ content: "Đề", expectedAnswer: "5", commonMistakes: "" });
     expect(p).toContain("cách khác mà đúng");
   });
+
+  it("kèm lời giải mẫu đúng chuẩn khi có", () => {
+    const p = evalSystem({
+      content: "Đề",
+      expectedAnswer: "x = 15; y = 5",
+      commonMistakes: "",
+      referenceSolution: "1. Đổi đơn vị và đặt ẩn\n2. Lập hệ phương trình",
+      gradingGuide: "Chấm theo từng bước",
+    });
+    expect(p).toContain("Lời giải mẫu đúng chuẩn");
+    expect(p).toContain("1. Đổi đơn vị và đặt ẩn");
+    expect(p).toContain("Hướng dẫn chấm của giáo viên: Chấm theo từng bước");
+  });
+
+  it("không có lời giải mẫu → ghi (chưa có)", () => {
+    const p = evalSystem({ content: "Đề", expectedAnswer: "5", commonMistakes: "" });
+    expect(p).toContain("Lời giải mẫu đúng chuẩn của giáo viên (căn cứ chấm tiến trình từng bước; học sinh làm cách khác vẫn đúng nếu đầy đủ): (chưa có)");
+  });
 });

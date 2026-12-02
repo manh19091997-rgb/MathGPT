@@ -80,6 +80,9 @@ describe("gradeSubmissionAI — request thật (RUN_AI_REAL=1)", () => {
           status: "published",
           content: "Giải phương trình: 3x + 5 = 20",
           expected_answer: "x = 5",
+          reference_solution:
+            "1. Chuyển vế: 3x = 20 - 5 = 15\n2. Chia hai vế cho 3: x = 15 / 3 = 5\n3. Kiểm tra: 3·5 + 5 = 20 đúng",
+          grading_guide: "Đúng 2 bước biến đổi và đáp án cuối = 5 thì đạt.",
         })
         .select("id")
         .single();

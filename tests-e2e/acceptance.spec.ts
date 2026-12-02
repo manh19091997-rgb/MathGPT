@@ -91,7 +91,7 @@ test("2: Giáo viên tạo bài tập và xuất bản", async ({ page }) => {
 
   await page.getByLabel("Tên bài tập").fill(assignmentName);
   await page
-    .getByPlaceholder("Nhập đề bài vào đây")
+    .locator('[aria-label="Nội dung đề bài"]')
     .fill(problemText);
   await page.getByLabel("Đáp án chuẩn").fill("x = 5");
   await page
@@ -138,8 +138,13 @@ test("3: Học sinh tham gia, thấy bài, lưu tiến độ và nộp bài", as
   ).toBeVisible();
   await expect(page.getByText("Giải phương trình")).toBeVisible();
 
+  // Bắt đầu làm bài để hiện ô trả lời (UI yêu cầu bấm trước).
   await page
-    .getByPlaceholder("Nhập lời giải của em vào đây")
+    .getByRole("button", { name: /Bắt đầu làm bài/ })
+    .click({ timeout: 10_000 });
+
+  await page
+    .getByRole("textbox", { name: "Bài làm của em" })
     .fill(answerText);
 
   await page
@@ -165,8 +170,8 @@ test("3: Học sinh tham gia, thấy bài, lưu tiến độ và nộp bài", as
 
   await assignmentCard(page).click();
   await expect(
-    page.getByPlaceholder("Nhập lời giải của em vào đây"),
-  ).toHaveValue(answerText);
+    page.getByRole("textbox", { name: "Bài làm của em" }),
+  ).toContainText(answerText);
 
   await page.getByRole("button", { name: "Nộp bài", exact: true }).click();
   await page
@@ -176,9 +181,9 @@ test("3: Học sinh tham gia, thấy bài, lưu tiến độ và nộp bài", as
   await expect(page.getByText("Em đã nộp bài thành công!")).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByText("Bài đã nộp, không thể sửa")).toBeVisible();
+  await expect(page.getByText("Em đã nộp bài lúc")).toBeVisible();
   await expect(
-    page.getByPlaceholder("Nhập lời giải của em vào đây"),
+    page.getByRole("textbox", { name: "Bài làm của em" }),
   ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Lưu tiến độ" })).toHaveCount(0);
 

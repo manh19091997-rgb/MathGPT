@@ -7,6 +7,7 @@ import {
   reconcileFeedback,
   type TutorFeedback,
 } from "@/lib/ai/adapter";
+import { applyAnswerOnlyFeedback } from "@/lib/ai/feedback";
 import type { CurrentStudent } from "@/lib/auth/studentSession";
 import {
   countWrongFeedbacks,
@@ -15,6 +16,7 @@ import {
   saveTutorFeedback,
 } from "@/lib/db/tutor";
 import { saveProgressForStudent } from "@/lib/db/submissions";
+import { stripAnswerLeak } from "@/lib/ai/leakGuard";
 import { analyzeAnswerText } from "@/lib/math/verify";
 
 
@@ -87,11 +89,21 @@ export async function analyzeStudentAnswer(
   }
 
   feedback = reconcileFeedback(feedback, verification);
+  feedback = applyAnswerOnlyFeedback(feedback, verification, lines);
+  feedback = stripAnswerLeak(
+    feedback,
+    [context.problemContent, ...lines].join("\n"),
+    {
+      expectedAnswer: context.expectedAnswer,
+      studentLines: lines.join("\n"),
+    },
+  );
 
   await saveTutorFeedback({
     submissionId,
     kind: "step_analysis",
     feedback,
+    aiUsed,
   });
 
   return { ok: true, result: { feedback, aiUsed } };

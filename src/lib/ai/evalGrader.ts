@@ -46,7 +46,9 @@ export async function gradeSubmissionAI(
 
     const { data: assignment } = await service
       .from("assignments")
-      .select("id, content, expected_answer, common_mistakes")
+      .select(
+        "id, content, expected_answer, common_mistakes, reference_solution, grading_guide",
+      )
       .eq("id", assignmentId)
       .maybeSingle();
     if (!assignment) return;
@@ -83,6 +85,8 @@ export async function gradeSubmissionAI(
             content: assignment.content,
             expectedAnswer: assignment.expected_answer,
             commonMistakes,
+            referenceSolution: assignment.reference_solution ?? "",
+            gradingGuide: assignment.grading_guide ?? "",
           }),
         },
         { role: "user", content: workBlock },

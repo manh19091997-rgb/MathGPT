@@ -20,6 +20,7 @@ export interface TutorFeedbackView {
   guidingQuestion: string | null;
   nextHint: string | null;
   verificationStatus: "verified" | "partial" | "unverified";
+  aiUsed?: boolean;
 }
 
 const ERROR_KIND_LABELS: Record<string, string> = {
@@ -134,8 +135,17 @@ export default function TutorPanel({
 
       {!feedback && !loading ? (
         <StageNotice>
-          Gia sư sẽ nhận xét khi em bấm <strong>Gửi để nhận xét</strong>{" "}
-          ở khu vực Bài làm. AI chỉ hướng dẫn — không làm thay em.
+          {readOnly ? (
+            <>
+              Bài đã nộp. Em không thể gửi nhận xét mới nữa — nhận xét AI (nếu
+              em đã gửi trước đó) hiển thị ngay tại đây.
+            </>
+          ) : (
+            <>
+              Gia sư sẽ nhận xét khi em bấm <strong>Gửi để nhận xét</strong>{" "}
+              ở khu vực Bài làm. AI chỉ hướng dẫn — không làm thay em.
+            </>
+          )}
         </StageNotice>
       ) : null}
 
