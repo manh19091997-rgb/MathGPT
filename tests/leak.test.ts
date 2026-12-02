@@ -2,21 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { leaks, leaksCalc, leaksIntermediate } from "@/lib/ai/leak";
 import { stripAnswerLeak } from "@/lib/ai/leakGuard";
-import type { TutorFeedback } from "@/lib/ai/feedback";
-
-function makeFeedback(patch: Partial<TutorFeedback>): TutorFeedback {
-  return {
-    stepStatus: "INCORRECT",
-    errorKind: "CALCULATION_ERROR",
-    comment: "",
-    errorLocation: null,
-    explanation: null,
-    guidingQuestion: null,
-    nextHint: null,
-    verificationStatus: "unverified",
-    ...patch,
-  };
-}
+import { makeFeedback } from "./helpers/feedback";
 
 const studentWork = `3x + 2y = 6
 2x - 2y = 14
@@ -311,5 +297,19 @@ describe("Khung câu rao đáp án — dọn sau khi cắt số", () => {
     );
     expect(result.explanation).toContain("…");
     expect(result.explanation).toContain("Đáp số của em là");
+  });
+
+  it("strip sau reconcile — cắt nghiệm do reconcile chèn vào explanation", () => {
+    const afterReconcile = makeFeedback({
+      stepStatus: "INCORRECT",
+      explanation:
+        "Thay đáp án vào hệ: hai vế KHÔNG bằng nhau. Đáp án đúng là x = 4, y = -3.",
+    });
+    const result = stripAnswerLeak(afterReconcile, allowed, {
+      expectedAnswer: "x = 4, y = -3",
+      studentLines: "5x = +20\nx = 4, y=3",
+    });
+    expect(result.explanation).not.toContain("-3");
+    expect(result.explanation).toContain("em hãy tự kiểm tra lại phép tính đó");
   });
 });

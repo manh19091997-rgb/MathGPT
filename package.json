@@ -11,10 +11,12 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@lexical/react": "^0.53.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "@types/katex": "^0.16.8",
     "katex": "^0.19.1",
+    "lexical": "^0.53.0",
     "mathlive": "^0.111.4",
     "next": "16.4.6",
     "pdf-parse": "^2.4.5",

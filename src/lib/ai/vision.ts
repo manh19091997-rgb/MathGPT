@@ -5,6 +5,7 @@ import { z } from "zod";
 import { checkExtracted, checkMathText } from "@/lib/ai/extractCheck";
 import { normalizeExtractedProblem, isJunkAnswer } from "@/lib/ai/extractNormalize";
 import { FORMAT_RULE, FORMAT_JSON } from "@/lib/ai/formatRule";
+import { SOLUTION_SAMPLE } from "@/lib/ai/examples/solutionSample";
 import { verifyFinalAnswer } from "@/lib/math/verify";
 
 
@@ -362,12 +363,16 @@ const EXTRAS_JSON_SCHEMA: Record<string, unknown> = {
 
 const coreSystem = (grade: number): string =>
   "Bạn là giáo viên Toán THCS Việt Nam giàu kinh nghiệm. Giải bài Toán dưới đây rồi trả lời giải + đáp án. " +
-  "Viết lời giải thành 2–8 DÒNG, mỗi dòng MỘT phép biến đổi/tính toán cụ thể bằng số hoặc biểu thức, không dòng nào chỉ mô tả bằng lời; " +
-  "KHÔNG đánh số dòng, KHÔNG viết tiền tố \"Bước 1:\", mỗi dòng tự nhiên xuống dòng trong chuỗi JSON (dùng \\n). " +
-  "tự thay số kiểm tra, đừng bịa số. Đáp án viết ngắn gọn (\"x = 5; y = -1\", \"vô nghiệm\"). " +
+  "Lời giải viết có cấu trúc, chia thành các mục đánh số (ví dụ: 1. Đổi đơn vị và đặt ẩn, 2. Lập hệ phương trình, 3. Giải hệ phương trình, 4. Kết luận — chọn mục phù hợp với đề); " +
+  "trong mỗi mục nêu rõ việc đặt ẩn, điều kiện (nếu có), rồi trình bày từng bước biến đổi; các dòng dẫn dắt bằng lời (\"Đặt u = …\", \"Cộng hai phương trình:\") được phép; " +
+  "giới hạn khoảng 30 dòng, mỗi dòng một việc cụ thể, xuống dòng bằng \\n trong chuỗi JSON. " +
+  "Tự thay số kiểm tra, đừng bịa số; kiểm tra nghiệm/điều kiện rồi mới kết luận. " +
+  "Đáp án viết ngắn gọn (\"x = 5; y = -1\", \"vô nghiệm\"). " +
   "Trả JSON đúng cấu trúc, gọn — chỉ 2 trường." +
   gradeRule(grade) +
-  FORMAT_RULE;
+  FORMAT_RULE +
+  "\n\nVÍ DỤ MẪU về cấu trúc và trình bày — chỉ lấy CẤU TRÚC, TUYỆT ĐỐI KHÔNG sao chép số liệu hay nội dung của đề mẫu sang đề khác:\n" +
+  `Đề mẫu: ${SOLUTION_SAMPLE.problem}\n\nLời giải mẫu:\n${SOLUTION_SAMPLE.solution}\n\nĐáp án mẫu: ${SOLUTION_SAMPLE.expectedAnswer}`;
 
 const extrasSystem =
   "Đề bài và đáp án đã có dưới đây. Viết 3 phần ĐỒNG THỜI, KHÔNG giải lại, KHÔNG đổi đáp án: " +
@@ -479,3 +484,5 @@ export async function generateSolutionDraft(input: {
   );
   return { ...draft, ...extras };
 }
+
+

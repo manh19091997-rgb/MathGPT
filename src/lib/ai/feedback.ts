@@ -90,7 +90,8 @@ export function reconcileFeedback(
   if (verification.status === "verified") {
     const presentationOnly =
       feedback.errorKind === "PRESENTATION_ERROR" ||
-      feedback.errorKind === "INCOMPLETE";
+      feedback.errorKind === "INCOMPLETE" ||
+      (feedback.stepStatus === "PARTIALLY_CORRECT" && feedback.errorKind === null);
 
     if (feedback.stepStatus === "INCORRECT" || !presentationOnly) {
       return {
@@ -98,10 +99,11 @@ export function reconcileFeedback(
         stepStatus: "CORRECT",
         errorKind: null,
         errorLocation: null,
+        errorLine: null,
         explanation: null,
         guidingQuestion: null,
         nextHint: null,
-        comment: `Bài làm của em đúng rồi nhé! ${verification.detail}`,
+        comment: "Bài làm của em đúng rồi nhé!",
         verificationStatus: "verified",
       };
     }
@@ -127,6 +129,42 @@ export function reconcileFeedback(
   return {
     ...feedback,
     verificationStatus: verification.status,
+  };
+}
+
+function isAssignmentLine(line: string): boolean {
+  const idx = line.indexOf("=");
+  if (idx < 0) return false;
+  return /(?<![0-9A-Za-z])[A-Za-z]$/.test(line.slice(0, idx).trim());
+}
+
+export function isAnswerOnlyWork(lines: readonly string[]): boolean {
+  return lines.length > 0 && lines.every(isAssignmentLine);
+}
+
+const ANSWER_ONLY_COMMENT =
+  "Đáp án của em đúng rồi! Tuy nhiên em chưa đưa lời giải — em hãy viết các bước để thầy/cô xem cách làm của em nhé.";
+const ANSWER_ONLY_QUESTION =
+  "Em bắt đầu giải từ đâu? Hãy viết bước đầu tiên từ đề bài.";
+
+export function applyAnswerOnlyFeedback(
+  feedback: TutorFeedback,
+  verification: VerificationOutcome,
+  lines: readonly string[],
+): TutorFeedback {
+  if (verification.status !== "verified") return feedback;
+  if (feedback.errorKind === "INCOMPLETE") return feedback;
+  if (!isAnswerOnlyWork(lines)) return feedback;
+  return {
+    ...feedback,
+    stepStatus: "PARTIALLY_CORRECT",
+    errorKind: "INCOMPLETE",
+    errorLocation: null,
+    errorLine: null,
+    comment: ANSWER_ONLY_COMMENT,
+    explanation: null,
+    guidingQuestion: ANSWER_ONLY_QUESTION,
+    nextHint: null,
   };
 }
 

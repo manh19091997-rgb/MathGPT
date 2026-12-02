@@ -1,9 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 
 import ImageField from "@/components/teacher/ImageField";
+import EditorBoundary from "@/components/ui/EditorBoundary";
 import FormulaTextarea from "@/components/ui/FormulaTextarea";
 import FullScreenLoading from "@/components/ui/FullScreenLoading";
 import MathText from "@/components/ui/MathText";
@@ -14,6 +16,11 @@ import {
   type QuestionType,
   type SupportConfig,
 } from "@/types/domain";
+
+const MathRichEditor = dynamic(
+  () => import("@/components/ui/MathRichEditor"),
+  { ssr: false },
+);
 
 interface SolutionDraft {
   expectedAnswer: string;
@@ -144,44 +151,67 @@ export default function AssignmentComposer({
     }));
   };
 
-  const handlePasteImage = async (event: React.ClipboardEvent) => {
-    const items = event.clipboardData?.items;
-    if (!items) return;
-    for (const item of Array.from(items)) {
-      if (item.type.startsWith("image/")) {
-        const file = item.getAsFile();
-        if (!file) continue;
-        event.preventDefault();
-        await run("Đang tải và đọc ảnh vừa dán…", "AI đang trích đề bài từ ảnh", async () => {
-          try {
-            const form = new FormData();
-            form.append("image", file);
-            const response = await fetch("/api/teacher/uploads", {
-              method: "POST",
-              body: form,
-            });
-            const data = await response.json().catch(() => null);
-            if (!response.ok) {
-              setAiMessage(data?.error?.message ?? "Không tải được ảnh vừa dán.");
-              return;
+  const makePasteImageHandler =
+    (options: {
+      loading: string;
+      reading: string;
+      setPath: (path: string) => void;
+      extract: (path: string) => Promise<void>;
+      done: string;
+      fail: string;
+    }) =>
+    async (event: React.ClipboardEvent) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (!file) continue;
+          event.preventDefault();
+          await run(options.loading, options.reading, async () => {
+            try {
+              const form = new FormData();
+              form.append("image", file);
+              const response = await fetch("/api/teacher/uploads", {
+                method: "POST",
+                body: form,
+              });
+              const data = await response.json().catch(() => null);
+              if (!response.ok) {
+                setAiMessage(data?.error?.message ?? "Không tải được ảnh vừa dán.");
+                return;
+              }
+              options.setPath(data.path);
+              await options.extract(data.path);
+              setAiMessage(options.done);
+            } catch (error) {
+              setAiMessage(
+                error instanceof Error ? error.message : options.fail,
+              );
             }
-            updateQuestion({ problemImagePath: data.path });
-            await readProblemImage(data.path);
-            setAiMessage(
-              "Đã trích đề bài từ ảnh — thầy cô xem cột phải rồi chỉnh sửa nhé!",
-            );
-          } catch (error) {
-            setAiMessage(
-              error instanceof Error
-                ? error.message
-                : "Không đọc được ảnh vừa dán.",
-            );
-          }
-        });
-        return;
+          });
+          return;
+        }
       }
-    }
-  };
+    };
+
+  const pasteProblemImage = makePasteImageHandler({
+    loading: "Đang tải và đọc ảnh vừa dán…",
+    reading: "AI đang trích đề bài từ ảnh",
+    setPath: (path) => updateQuestion({ problemImagePath: path }),
+    extract: (path) => readProblemImage(path),
+    done: "Đã trích đề bài từ ảnh — thầy cô xem cột phải rồi chỉnh sửa nhé!",
+    fail: "Không đọc được ảnh vừa dán.",
+  });
+
+  const pasteSolutionImage = makePasteImageHandler({
+    loading: "Đang tải và đọc ảnh lời giải vừa dán…",
+    reading: "AI đang trích lời giải từ ảnh",
+    setPath: (path) => updateQuestion({ solutionImagePath: path }),
+    extract: (path) => readSolutionImage(path),
+    done: "Đã trích lời giải và đáp án từ ảnh — thầy cô kiểm tra rồi chỉnh sửa nhé!",
+    fail: "Không đọc được ảnh lời giải vừa dán.",
+  });
 
   const readProblemImage = async (path: string) => {
     const response = await fetch("/api/teacher/ai/extract", {
@@ -428,30 +458,45 @@ export default function AssignmentComposer({
         <article className="rounded-3xl border border-blue-100 bg-white px-6 py-6 shadow-sm">
           <div className="grid gap-6 lg:grid-cols-2">
             {/* ===== Trái: giáo viên nhập ===== */}
-            <div className="flex flex-col gap-4">
-              <label className="flex flex-col gap-1.5">
+            <div className="flex min-w-0 flex-col gap-4">
+              <label className="flex min-w-0 flex-col gap-1.5">
                 <span className="text-sm font-medium text-blue-900">
                   Nội dung đề bài
                 </span>
-                <FormulaTextarea
-                  value={question.content}
-                  onChange={(content) => updateQuestion({ content })}
-                  placeholder="Nhập đề bài vào đây — hoặc dán ảnh (Ctrl+V) trực tiếp vào ô này"
-                  rows={4}
-                  showPreview={false}
-                  onPaste={handlePasteImage}
-                />
+                <EditorBoundary
+                  fallback={
+                    <FormulaTextarea
+                      value={question.content}
+                      onChange={(content) => updateQuestion({ content })}
+                      placeholder="Nhập đề bài vào đây — hoặc dán ảnh (Ctrl+V) trực tiếp vào ô này"
+                      rows={4}
+                      showPreview={false}
+                      onPaste={pasteProblemImage}
+                    />
+                  }
+                >
+                  <MathRichEditor
+                    value={question.content}
+                    onChange={(content) => updateQuestion({ content })}
+                    placeholder="Nhập đề bài vào đây — hoặc dán ảnh (Ctrl+V) trực tiếp vào ô này"
+                    ariaLabel="Nội dung đề bài"
+                    rows={4}
+                    onPaste={pasteProblemImage}
+                  />
+                </EditorBoundary>
                 <span className="text-xs text-blue-500">
                   💡 Bấm &ldquo;∑ Công thức&rdquo; để chèn phân số, căn,
-                  hệ phương trình; dán ảnh (Ctrl+V) là AI tự đọc đề bài +
+                  hệ phương trình; bấm vào công thức trong bài để sửa trực tiếp;
+                  dán ảnh (Ctrl+V) là AI tự đọc đề bài +
                   lời giải/đáp án nếu ảnh có sẵn.
                 </span>
               </label>
 
               <ImageField
-                label="Ảnh đề bài (sách vở, ảnh chụp)"
+                label="Ảnh đề bài — dán Ctrl+V vào ô “Nội dung đề bài”"
                 path={question.problemImagePath}
                 onChange={(path) => updateQuestion({ problemImagePath: path })}
+                hideUpload
                 aiButton={{
                   label: "AI đọc ảnh đề bài",
                   onClick: (path) =>
@@ -488,11 +533,16 @@ export default function AssignmentComposer({
                   onChange={(event) =>
                     updateQuestion({ referenceSolution: event.target.value })
                   }
-                  placeholder="Mỗi dòng một phép biến đổi, tự xuống dòng..."
+                  placeholder="Mỗi dòng một phép biến đổi, tự xuống dòng... — hoặc dán ảnh lời giải (Ctrl+V) vào ô này"
                   rows={4}
                   maxLength={8000}
+                  onPaste={pasteSolutionImage}
                   className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
                 />
+                <span className="text-xs text-blue-500">
+                  💡 Dán ảnh lời giải (Ctrl+V) vào ô này — AI tự đọc, điền lời
+                  giải + đáp án, ảnh hiện ở cột phải.
+                </span>
               </label>
 
               {/* ===== Nâng cao: trường phụ, AI vẫn điền ===== */}
@@ -528,11 +578,12 @@ export default function AssignmentComposer({
                   </div>
 
                   <ImageField
-                    label="Ảnh lời giải có sẵn (AI sẽ đọc và chuẩn hóa)"
+                    label="Ảnh lời giải — dán Ctrl+V vào ô “Lời giải tham khảo”"
                     path={question.solutionImagePath}
                     onChange={(path) =>
                       updateQuestion({ solutionImagePath: path })
                     }
+                    hideUpload
                     aiButton={{
                       label: "AI đọc ảnh lời giải",
                       onClick: (path) =>
@@ -615,19 +666,19 @@ export default function AssignmentComposer({
             </div>
 
             {/* ===== Phải: xem trước đề / lời giải / đáp án ===== */}
-            <div className="flex flex-col gap-2 self-start lg:sticky lg:top-20">
+            <div className="flex min-w-0 flex-col gap-2 self-start lg:sticky lg:top-20">
               <h4 className="text-sm font-medium text-blue-900">
                 📋 Xem trước
               </h4>
-              <div className="flex flex-col gap-4 rounded-2xl border border-blue-200 bg-blue-50/40 px-4 py-4">
-                <section className="flex flex-col gap-1">
+              <div className="flex flex-col gap-4 overflow-x-auto rounded-2xl border border-blue-200 bg-blue-50/40 px-4 py-4">
+                <section className="flex min-w-0 flex-col gap-1">
                   <span className="text-[11px] font-semibold uppercase tracking-wide text-blue-500">
                     Đề bài
                   </span>
                   {question.content.trim().length > 0 ? (
                     <MathText
                       text={question.content}
-                      className="text-sm text-blue-950"
+                      className="block break-words text-sm leading-6 text-blue-950"
                     />
                   ) : (
                     <p className="text-sm italic text-blue-400">
@@ -644,7 +695,7 @@ export default function AssignmentComposer({
                   ) : null}
                 </section>
 
-                <section className="flex flex-col gap-1">
+                <section className="flex min-w-0 flex-col gap-1">
                   <span className="text-[11px] font-semibold uppercase tracking-wide text-blue-500">
                     Lời giải
                   </span>
@@ -655,13 +706,13 @@ export default function AssignmentComposer({
                       </span>
                       <MathText
                         text={draft.referenceSolution}
-                        className="text-sm text-blue-950"
+                        className="block break-words text-sm leading-6 text-blue-950"
                       />
                     </div>
                   ) : question.referenceSolution.trim().length > 0 ? (
                     <MathText
                       text={question.referenceSolution}
-                      className="text-sm text-blue-950"
+                      className="block break-words text-sm leading-6 text-blue-950"
                     />
                   ) : (
                     <p className="text-sm italic text-blue-400">
@@ -670,7 +721,7 @@ export default function AssignmentComposer({
                   )}
                 </section>
 
-                <section className="flex flex-col gap-1">
+                <section className="flex min-w-0 flex-col gap-1">
                   <span className="text-[11px] font-semibold uppercase tracking-wide text-blue-500">
                     Đáp án
                   </span>
@@ -678,13 +729,13 @@ export default function AssignmentComposer({
                     <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2">
                       <MathText
                         text={draft.expectedAnswer}
-                        className="text-sm font-semibold text-blue-950"
+                        className="block break-words text-sm font-semibold leading-6 text-blue-950"
                       />
                     </div>
                   ) : question.expectedAnswer.trim().length > 0 ? (
                     <MathText
                       text={question.expectedAnswer}
-                      className="text-sm font-semibold text-blue-950"
+                      className="block break-words text-sm font-semibold leading-6 text-blue-950"
                     />
                   ) : (
                     <p className="text-sm italic text-blue-400">

@@ -6,6 +6,7 @@ interface ImageFieldProps {
   label: string;
   path: string | null;
   onChange: (path: string | null) => void;
+  hideUpload?: boolean;
   aiButton?: {
     label: string;
     onClick: (path: string) => Promise<void>;
@@ -16,6 +17,7 @@ export default function ImageField({
   label,
   path,
   onChange,
+  hideUpload = false,
   aiButton,
 }: ImageFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -49,21 +51,25 @@ export default function ImageField({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-blue-700">{label}</span>
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,application/pdf"
-          className="hidden"
-          onChange={(event) => handleFile(event.target.files?.[0])}
-        />
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={busy}
-          className="rounded-full border border-blue-200 bg-white px-3 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
-        >
-          {busy ? "Đang tải…" : path ? "Đổi tệp" : "Tải ảnh/PDF lên"}
-        </button>
+        {hideUpload ? null : (
+          <>
+            <input
+              ref={inputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,application/pdf"
+              className="hidden"
+              onChange={(event) => handleFile(event.target.files?.[0])}
+            />
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              disabled={busy}
+              className="rounded-full border border-blue-200 bg-white px-3 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+            >
+              {busy ? "Đang tải…" : path ? "Đổi tệp" : "Tải ảnh/PDF lên"}
+            </button>
+          </>
+        )}
         {path ? (
           <button
             type="button"

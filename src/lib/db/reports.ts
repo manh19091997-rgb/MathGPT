@@ -69,6 +69,11 @@ export interface StudentWorkItem {
   problemContent: string;
   answer: string;
   feedbacks: StudentFeedbackView[];
+  aiEval: {
+    score: number;
+    finalCorrect: boolean;
+    errors: string[];
+  } | null;
 }
 
 export interface StudentReport {
@@ -79,7 +84,7 @@ export interface StudentReport {
   isActive: boolean;
   works: StudentWorkItem[];
   hintUsageTotal: number;
-  reviewTopics: string[];
+  reviewTopics: Array<{ topic: string; count: number }>;
 }
 
 
@@ -243,6 +248,8 @@ export async function getStudentReport(
 
   const works: StudentWorkItem[] = rows.map((submission) => {
     const feedbacks = toFeedbackViews(submission.tutor_feedback ?? []);
+    const rawEval = submission.submission_evals;
+    const evalRow = Array.isArray(rawEval) ? rawEval[0] : rawEval;
     return {
       submissionId: submission.id,
       assignmentId: submission.assignments?.id ?? "",
@@ -256,16 +263,28 @@ export async function getStudentReport(
       problemContent: submission.assignments?.content ?? "",
       answer: submission.answer ?? "",
       feedbacks,
+      aiEval: evalRow
+        ? {
+            score: evalRow.score,
+            finalCorrect: Boolean(evalRow.final_correct),
+            errors: (evalRow.errors ?? []) as string[],
+          }
+        : null,
     };
   });
 
-  const reviewTopics = new Set<string>();
+  const reviewTopicCounts = new Map<string, number>();
   rows.forEach((submission) => {
     const hasError = (submission.tutor_feedback ?? []).some(
       (f: AnyRow) => f.kind === "step_analysis" && f.step_status === "INCORRECT",
     );
-    const topic = submission.assignments?.topic ?? "";
-    if (hasError && topic) reviewTopics.add(topic);
+    const topic =
+      submission.assignments?.topic?.trim() ||
+      submission.assignments?.name?.trim() ||
+      "";
+    if (hasError && topic) {
+      reviewTopicCounts.set(topic, (reviewTopicCounts.get(topic) ?? 0) + 1);
+    }
   });
 
   const allFeedbacks = rows.flatMap(
@@ -280,7 +299,9 @@ export async function getStudentReport(
     isActive: member.is_active,
     works,
     hintUsageTotal: allFeedbacks.filter((f) => f.kind === "hint").length,
-    reviewTopics: [...reviewTopics],
+    reviewTopics: [...reviewTopicCounts.entries()]
+      .map(([topic, count]) => ({ topic, count }))
+      .sort((a, b) => b.count - a.count),
   };
 }
 

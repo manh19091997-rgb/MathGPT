@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { TutorFeedbackView } from "@/components/tutor/TutorPanel";
 import type { CurrentStudent } from "@/lib/auth/studentSession";
 import { createServiceClient } from "@/lib/supabase/server";
 
@@ -19,6 +20,7 @@ export interface StudentAssignmentView {
   content: string;
   problemImagePath: string | null;
   answer: string;
+  feedback: TutorFeedbackView | null;
 }
 
 export interface StudentAssignmentListItem {
@@ -87,6 +89,34 @@ export async function getAssignmentForStudent(
     .limit(1)
     .maybeSingle();
 
+  let feedback: TutorFeedbackView | null = null;
+  if (submission) {
+    const { data: latest } = await service
+      .from("tutor_feedback")
+      .select(
+        "step_status, error_kind, comment, error_location, explanation, guiding_question, next_hint, verification_status, error_line, ai_used",
+      )
+      .eq("submission_id", submission.id)
+      .eq("kind", "step_analysis")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latest) {
+      feedback = {
+        stepStatus: latest.step_status,
+        errorKind: latest.error_kind,
+        comment: latest.comment,
+        errorLocation: latest.error_location || null,
+        explanation: latest.explanation || null,
+        guidingQuestion: latest.guiding_question || null,
+        nextHint: latest.next_hint || null,
+        verificationStatus: latest.verification_status,
+        errorLine: latest.error_line ?? null,
+        aiUsed: latest.ai_used ?? true,
+      };
+    }
+  }
+
   return {
     id: data.id,
     name: data.name,
@@ -106,6 +136,7 @@ export async function getAssignmentForStudent(
     content: data.content,
     problemImagePath: data.problem_image_path ?? null,
     answer: submission?.answer ?? "",
+    feedback,
   };
 }
 

@@ -84,6 +84,20 @@ describe("Prompt gia sư — hồi quy rule ref", () => {
     expect(SYSTEM_PROMPT).toContain("giá trị đúng là …");
   });
 
+  it("chỉ có đáp án, thiếu lời giải → PARTIALLY + INCOMPLETE, yêu cầu bổ sung", () => {
+    expect(SYSTEM_PROMPT).toContain("Bài làm CHỈ có đáp án");
+    expect(SYSTEM_PROMPT).toContain("PARTIALLY_CORRECT, errorKind INCOMPLETE");
+    expect(SYSTEM_PROMPT).toContain("bổ sung lời giải");
+    expect(SYSTEM_PROMPT).toContain("Ngoại lệ: bài làm chỉ có đáp án");
+  });
+
+  it("có lời giải nhưng thiếu bước → PARTIALLY + INCOMPLETE, chỉ nêu tên bước", () => {
+    expect(SYSTEM_PROMPT).toContain("Có lời giải nhưng CHƯA ĐỦ CHI TIẾT");
+    expect(SYSTEM_PROMPT).toContain("errorKind INCOMPLETE (bắt buộc");
+    expect(SYSTEM_PROMPT).toContain("TÊN các bước còn thiếu");
+    expect(SYSTEM_PROMPT).toContain("không viết phép tính hay kết quả");
+  });
+
   it("errorLocation: mô tả tự do, đánh số dòng qua errorLine", () => {
     expect(SYSTEM_PROMPT).toContain("KHÔNG đánh số dòng trong đây");
     expect(SYSTEM_PROMPT).toContain("errorLine");

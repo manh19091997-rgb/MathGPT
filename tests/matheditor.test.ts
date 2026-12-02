@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseBlocks, serializeBlocks } from "@/lib/mathEditor";
+import { clampEditorValue, parseBlocks, parseToSegments, serializeBlocks, serializeSegments } from "@/lib/mathEditor";
 
 /**
  * Kiểm thử xử lý nội dung trình soạn thảo toán:
@@ -63,5 +63,69 @@ describe("Trình soạn thảo toán — xử lý nội dung", () => {
     expect(current).toContain("x + 1 = 2");
     expect(current).toContain("\\sqrt{4} = 2");
     expect(current).toContain("xong");
+  });
+});
+
+describe("parseToSegments / serializeSegments (trình soạn thảo WYSIWYG)", () => {
+  it("round-trip văn bản + công thức inline + xuống dòng", () => {
+    const value = "Giải hệ phương trình sau:\n$x + 4y = 6$\nvà $\\sqrt{2}$";
+    expect(serializeSegments(parseToSegments(value))).toBe(value);
+  });
+
+  it("giữ $$ block display và chuyển \\[ \\] thành $$", () => {
+    const block = "Bài 1:\n$$x^2 = 9$$";
+    expect(serializeSegments(parseToSegments(block))).toBe(block);
+    const bracket = "Tính \\[\\frac{1}{2}\\]";
+    expect(serializeSegments(parseToSegments(bracket))).toBe(
+      "Tính $$\\frac{1}{2}$$",
+    );
+  });
+
+  it("chuỗi rỗng → rỗng (không lỗi)", () => {
+    expect(serializeSegments(parseToSegments(""))).toBe("");
+  });
+
+  it("nhiều paragraph không mất nội dung", () => {
+    const value = "a\n\nb\n$x$";
+    expect(serializeSegments(parseToSegments(value))).toBe(value);
+  });
+
+  it("round-trip nhiều lần ổn định", () => {
+    const value = "Cho $x$ và $y$\n$$x + y = 3$$";
+    let current = value;
+    for (let i = 0; i < 3; i += 1) {
+      current = serializeSegments(parseToSegments(current));
+    }
+    expect(current).toBe(value);
+  });
+
+  it("tách segment: text + math có display flag", () => {
+    const segments = parseToSegments("Tính $a$ và $$b$$");
+    expect(segments.map((s) => [s.type, s.display])).toEqual([
+      ["text", false],
+      ["math", false],
+      ["text", false],
+      ["math", true],
+    ]);
+  });
+
+  it("stray $ ở dòng trước không kéo mất xuống dòng của công thức dòng sau", () => {
+    const segments = parseToSegments("chi phí $100\n$x = 4$");
+    expect(segments.map((s) => s.type)).toEqual(["text", "math"]);
+    expect(segments[0].content).toContain("\n");
+  });
+});
+
+describe("clampEditorValue — giới hạn 8000 ký tự", () => {
+  it("dưới 8000 → giữ nguyên", () => {
+    expect(clampEditorValue("x".repeat(7999))).toHaveLength(7999);
+  });
+
+  it("đúng 8000 → giữ nguyên", () => {
+    expect(clampEditorValue("x".repeat(8000))).toHaveLength(8000);
+  });
+
+  it("trên 8000 → cắt còn 8000", () => {
+    expect(clampEditorValue("x".repeat(8001))).toHaveLength(8000);
   });
 });

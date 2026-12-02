@@ -47,7 +47,7 @@ test("1: tạo lớp + bài đề hệ", async ({ page }) => {
 
   await page.goto("/assignments/new");
   await page.getByLabel("Tên bài tập").fill(assignmentName);
-  await page.getByPlaceholder("Nhập đề bài vào đây").fill(problemText);
+  await page.locator('[aria-label="Nội dung đề bài"]').fill(problemText);
   await page.getByLabel("Đáp án chuẩn").fill("x = 4, y = -3");
   await page
     .getByLabel("Lời giải tham khảo")
@@ -79,7 +79,7 @@ test("2: '5x = +20' được chấm đúng, không bị phán oan", async ({ pag
     .getByRole("button", { name: /Bắt đầu làm bài/ })
     .click();
   await page
-    .getByPlaceholder("Nhập lời giải của em vào đây")
+    .getByRole("textbox", { name: "Bài làm của em" })
     .fill("5x = +20");
   await page
     .getByRole("region", { name: "Bài làm" })
@@ -101,6 +101,48 @@ test("2: '5x = +20' được chấm đúng, không bị phán oan", async ({ pag
   expect(badge, "5x = +20 phải được chấm Đúng").toContain("Đúng");
 
   const body = await tutorPanel.innerText();
-  expect(body, "không được chấm là Sai").not.toMatch(/Loại lỗi/);
+  expect(body, "không được phán oan lỗi toán").not.toMatch(/Loại lỗi: Sai/);
   expect(body, "không được lộ đáp án").not.toContain("x = 4, y = -3");
+});
+
+test("3: chỉ nộp đáp án, thiếu lời giải → Đúng một phần + yêu cầu bổ sung", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto(`/join?code=${classCode}`);
+  await page.getByLabel("Tên hiển thị").fill(`E2E AnswerOnly ${stamp}`);
+  await page.getByRole("button", { name: "Tham gia lớp", exact: true }).click();
+  await expect(page).toHaveURL(/\/me$/, { timeout: 20_000 });
+
+  await page.goto(`/work/${assignmentId}`);
+  await page
+    .getByRole("button", { name: /Bắt đầu làm bài/ })
+    .click();
+  await page
+    .getByRole("textbox", { name: "Bài làm của em" })
+    .fill("x = 4, y = -3");
+  await page
+    .getByRole("region", { name: "Bài làm" })
+    .getByRole("button", { name: "Gửi để nhận xét" })
+    .click();
+
+  const tutorPanel = page.getByRole("region", { name: "Gia sư AI" });
+  await expect(tutorPanel.getByText("Nhận xét", { exact: true })).toBeVisible({
+    timeout: 90_000,
+  });
+
+  const badge = await tutorPanel
+    .locator("span, div")
+    .filter({ hasText: /^(Sai|Đúng|Đúng một phần)$/ })
+    .first()
+    .innerText()
+    .catch(() => "");
+  console.log("Badge trạng thái:", badge);
+  expect(badge, "chỉ đáp án đúng phải là Đúng một phần").toContain(
+    "Đúng một phần",
+  );
+
+  const body = await tutorPanel.innerText();
+  expect(body, "phải báo thiếu lời giải").toContain("chưa hoàn chỉnh");
+  expect(body, "không được phán Sai").not.toContain("Sai tính toán");
 });

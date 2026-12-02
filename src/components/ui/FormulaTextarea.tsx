@@ -16,6 +16,7 @@ interface VirtualKeyboard {
 
 interface MathFieldElement extends HTMLElement {
   getValue(): string;
+  setValue(latex: string): void;
   focus(): void;
   inlineShortcuts?: Record<string, string>;
   menuItems?: unknown[];
@@ -82,8 +83,12 @@ export default function FormulaTextarea({
 
   const applyLatex = (latex: string) => {
     const { prefix, suffix } = insertRef.current;
-    insertRef.current.latex = latex;
-    onChange(prefix + (latex ? `$${latex}$` : "") + suffix);
+    const clean = latex.replace(
+      /\\placeholder(?:\{([^{}]*)\})?/g,
+      (_, body: string | undefined) => body ?? "",
+    );
+    insertRef.current.latex = clean;
+    onChange(prefix + (clean ? `$${clean}$` : "") + suffix);
   };
 
   if (readOnly) {
@@ -171,18 +176,27 @@ export default function FormulaTextarea({
       ) : null}
 
       {showPreview && value.trim() ? (
-        <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-2.5">
-          <span className="block text-[11px] font-medium text-blue-400">
+        <div className="overflow-x-auto rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-2.5">
+          <span className="mb-1 block text-[11px] font-medium text-blue-400">
             Xem trước
           </span>
-          <MathText text={value} className="text-base leading-7 text-blue-950" />
+          <MathText
+            text={value}
+            className="block break-words text-base leading-7 text-blue-950"
+          />
         </div>
       ) : null}
     </div>
   );
 }
 
-function FormulaComposer({ onLatex }: { onLatex: (latex: string) => void }) {
+export function FormulaComposer({
+  onLatex,
+  initialLatex = "",
+}: {
+  onLatex: (latex: string) => void;
+  initialLatex?: string;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -244,6 +258,13 @@ function FormulaComposer({ onLatex }: { onLatex: (latex: string) => void }) {
               [
                 "[left]", "[right]", cmp("\\%"), cmp(","), gap,
                 "[0]", "[.]", "[backspace]", gap, gap2, gap, gap2,
+                {
+                  label: "✕",
+                  command: ["hideVirtualKeyboard"],
+                  class: "action",
+                  width: 1.5,
+                  tooltip: "Đóng bàn phím",
+                },
               ],
             ],
           },
@@ -268,6 +289,7 @@ function FormulaComposer({ onLatex }: { onLatex: (latex: string) => void }) {
         "!=": "\\ne",
       };
       field.menuItems = [];
+      if (initialLatex) field.setValue(initialLatex);
       const emit = () => onLatex(field.getValue().trim());
       field.addEventListener("input", emit);
       field.focus();

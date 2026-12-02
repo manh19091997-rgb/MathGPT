@@ -114,6 +114,7 @@ export async function saveTutorFeedback(input: {
   kind: "step_analysis" | "hint" | "explain";
   feedback: TutorFeedback;
   hintLevelUsed?: number;
+  aiUsed?: boolean;
 }): Promise<void> {
   if (!input.submissionId) return;
   const service = createServiceClient();
@@ -130,6 +131,8 @@ export async function saveTutorFeedback(input: {
     next_hint: input.feedback.nextHint ?? "",
     verification_status: input.feedback.verificationStatus,
     hint_level_used: input.hintLevelUsed ?? null,
+    error_line: input.feedback.errorLine ?? null,
+    ai_used: input.aiUsed ?? true,
   });
 
   if (error) {

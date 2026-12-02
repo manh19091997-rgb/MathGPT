@@ -2,16 +2,23 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
 import TutorPanel, {
   type TutorFeedbackView,
 } from "@/components/tutor/TutorPanel";
 import { confirmDialog } from "@/components/ui/ConfirmDialog";
+import EditorBoundary from "@/components/ui/EditorBoundary";
 import FormulaTextarea from "@/components/ui/FormulaTextarea";
 import FullScreenLoading from "@/components/ui/FullScreenLoading";
 import MathText from "@/components/ui/MathText";
 import type { StudentAssignmentView } from "@/lib/db/submissions";
+
+const MathRichEditor = dynamic(
+  () => import("@/components/ui/MathRichEditor"),
+  { ssr: false },
+);
 
 function initialAnswer(assignment: StudentAssignmentView): string {
   return assignment.answer;
@@ -104,7 +111,12 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<TutorFeedbackView | null>(null);
+  const [feedback, setFeedback] = useState<TutorFeedbackView | null>(
+    () => assignment.feedback ?? null,
+  );
+  const [aiUsed, setAiUsed] = useState(
+    () => assignment.feedback?.aiUsed ?? false,
+  );
   const [feedbackStale, setFeedbackStale] = useState(false);
   if (statesOwner !== studentName) {
     setStatesOwner(studentName);
@@ -112,12 +124,12 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
     setStarted(assignment.submissionStatus !== "not_started");
     setTutorOpen(false);
     setProblemOpen(false);
-    setFeedback(null);
+    setFeedback(assignment.feedback ?? null);
+    setAiUsed(assignment.feedback?.aiUsed ?? false);
     setFeedbackStale(false);
     setMessage(null);
     setError(null);
   }
-  const [aiUsed, setAiUsed] = useState(false);
   const [tutorLoading, setTutorLoading] = useState(false);
   const [loading, setLoading] = useState<{
     label: string;
@@ -417,17 +429,34 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
             ) : null}
 
             <div className="mt-4 flex flex-col gap-2 rounded-2xl border border-blue-100 bg-blue-50/30 px-4 py-3">
-              <FormulaTextarea
-                value={answer}
-                onChange={(content) => {
-                  setAnswer(content);
-                  setFeedbackStale(true);
-                }}
-                placeholder="Nhập lời giải của em vào đây"
-                rows={6}
-                readOnly={readOnly}
-                errorLine={feedbackStale ? null : feedback?.errorLine}
-              />
+              <EditorBoundary
+                fallback={
+                  <FormulaTextarea
+                    value={answer}
+                    onChange={(content) => {
+                      setAnswer(content);
+                      setFeedbackStale(true);
+                    }}
+                    placeholder="Nhập lời giải của em vào đây"
+                    rows={6}
+                    readOnly={readOnly}
+                    errorLine={feedbackStale ? null : feedback?.errorLine}
+                  />
+                }
+              >
+                <MathRichEditor
+                  value={answer}
+                  onChange={(content) => {
+                    setAnswer(content);
+                    setFeedbackStale(true);
+                  }}
+                  placeholder="Nhập lời giải của em vào đây"
+                  ariaLabel="Bài làm của em"
+                  rows={6}
+                  readOnly={readOnly}
+                  errorLine={feedbackStale ? null : feedback?.errorLine}
+                />
+              </EditorBoundary>
               {!readOnly ? (
                 <button
                   type="button"

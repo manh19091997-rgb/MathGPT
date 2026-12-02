@@ -46,4 +46,34 @@ describe.skipIf(!hasKey)("generateSolutionDraft — request thật", () => {
     },
     300_000,
   );
+
+  it(
+    "đề bài sông Hồng: lời giải cấu trúc mục + đáp án 15/5, không dính số mẫu",
+    async () => {
+      const draft = await generateSolutionDraft({
+        content:
+          "Dọc hai bờ sông Hồng là gần 30 di tích lịch sử - văn hóa và hàng chục làng nghề truyền thống. " +
+          "Để đánh thức du lịch sông Hồng, thủ đô Hà Nội đã ra mắt nhiều tour du thuyền trên sông.\n" +
+          "- Tour “Chào Đón Ánh Dương” du thuyền xuôi dòng 25km, ngược dòng 15km hết 2 giờ 45 phút.\n" +
+          "- Tour “Vệt Nắng Hoàng Hôn” du thuyền xuôi dòng 30km, ngược dòng 20km hết 3 giờ 30 phút.\n" +
+          "Tính vận tốc riêng của du thuyền và vận tốc dòng nước chảy (biết vận tốc riêng của du thuyền và vận tốc dòng nước chảy không đổi).",
+        grade: 9,
+      });
+
+      // Đáp án: x = 15 km/h, y = 5 km/h.
+      expect(draft.expectedAnswer).toContain("15");
+      expect(draft.expectedAnswer).toContain("5");
+
+      // Cấu trúc mục đánh số theo lời giải mẫu.
+      expect(draft.referenceSolution).toMatch(/(^|\n)1\. /);
+      expect(draft.referenceSolution).toMatch(/Kết luận/);
+
+      // Đề trùng đề mẫu → kiểm tra không copy lời văn đề vào lời giải.
+      expect(draft.referenceSolution).not.toContain("di tích");
+
+      console.log("Đáp án sông Hồng:", draft.expectedAnswer);
+      console.log("Lời giải sông Hồng (500 đầu):", draft.referenceSolution.slice(0, 500));
+    },
+    300_000,
+  );
 });

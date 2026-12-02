@@ -49,11 +49,14 @@ test("Chuẩn bị: giáo viên tạo lớp + bài có đáp án bí mật", asy
 
   await page.goto("/assignments/new");
   await page.getByLabel("Tên bài tập").fill(`Bai Bao Mat ${stamp}`);
-  await page.getByLabel("Nội dung đề bài").fill("Giải phương trình: 3x + 5 = 20");
+  await page.locator('[aria-label="Nội dung đề bài"]').fill("Giải phương trình: 3x + 5 = 20");
   await page.getByLabel("Đáp án chuẩn").fill("DAP-AN-BI-MAT-XYZ");
+  // Mở mục Nâng cao để thấy các ô gợi ý.
+  await page
+    .getByText("Nâng cao (loại câu, gợi ý, hướng dẫn chấm…)")
+    .click();
   await page.getByRole("textbox", { name: /Cấp 4 – Lời giải/ }).fill("LOI-GIAI-BI-MAT-XYZ");
-  // Mức gợi ý tối đa: cấp 2 (học sinh KHÔNG được xem cấp 3–4).
-  await page.getByLabel("Mức gợi ý tối đa").selectOption("2");
+  // maxHintLevel mặc định = 2 (học sinh KHÔNG được xem cấp 3–4).
   await page.getByRole("button", { name: "Duyệt và xuất bản" }).click();
   await expect(page.getByText("Đã giao", { exact: true })).toBeVisible();
 
@@ -69,6 +72,11 @@ test("Học sinh KHÔNG thấy đáp án, lời giải, gợi ý vượt cấp",
   await page.getByRole("button", { name: "Tham gia lớp" }).click();
   await page.getByText(/Bai Bao Mat/).first().click();
   await expect(page.getByText("3x + 5 = 20")).toBeVisible();
+
+  // Bắt đầu làm bài để hiện khu vực gợi ý (readOnly khi chưa bắt đầu).
+  await page
+    .getByRole("button", { name: /Bắt đầu làm bài/ })
+    .click({ timeout: 10_000 });
 
   // Toàn bộ trang KHÔNG được chứa dữ liệu bí mật.
   const bodyText = await page.locator("body").innerText();
@@ -109,7 +117,10 @@ test("Học sinh KHÔNG truy cập được bài làm của học sinh khác", a
   await pageA.getByLabel("Tên hiển thị").fill(`HS Bao Mat B ${stamp}`);
   await pageA.getByRole("button", { name: "Tham gia lớp" }).click();
   await pageA.getByText(/Bai Bao Mat/).first().click();
-  await pageA.locator('section[aria-label="Bài làm"] textarea').first().fill("BUOC-CUA-HOC-SINH-B");
+  await pageA
+    .getByRole("button", { name: /Bắt đầu làm bài/ })
+    .click({ timeout: 10_000 });
+  await pageA.locator('section[aria-label="Bài làm"] [aria-label="Bài làm của em"]').fill("BUOC-CUA-HOC-SINH-B");
   await pageA.getByRole("button", { name: "Lưu tiến độ" }).click();
   await expect(pageA.getByText("Đã lưu tiến độ!")).toBeVisible();
   await contextA.close();

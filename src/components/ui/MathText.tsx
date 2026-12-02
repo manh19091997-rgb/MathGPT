@@ -2,6 +2,8 @@ import "katex/dist/katex.min.css";
 
 import katex from "katex";
 
+import { fixCasesLineBreaks } from "@/lib/ai/extractNormalize";
+import { MATH_SPLIT_REGEX } from "@/lib/mathEditor";
 
 function escapeHtml(text: string): string {
   return text
@@ -12,8 +14,18 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
-const MATH_SPLIT_REGEX =
-  /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$\n]+?\$)/g;
+function sanitizeLatex(latex: string): string {
+  let out = latex;
+  for (let i = 0; i < 3; i += 1) {
+    const next = out.replace(
+      /\\placeholder(?:\{([^{}]*)\})?/g,
+      (_, body: string | undefined) => body ?? "",
+    );
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
 
 export interface MathSegment {
   type: "text" | "math";
@@ -23,7 +35,7 @@ export interface MathSegment {
 
 export function splitMathSegments(text: string): MathSegment[] {
   if (!text) return [];
-  return text.split(MATH_SPLIT_REGEX).flatMap((segment): MathSegment[] => {
+  return fixCasesLineBreaks(text).split(MATH_SPLIT_REGEX).flatMap((segment): MathSegment[] => {
     if (!segment) return [];
     if (segment.startsWith("$$") && segment.endsWith("$$")) {
       return [{ type: "math" as const, content: segment.slice(2, -2).trim(), display: true }];
@@ -44,7 +56,7 @@ export function splitMathSegments(text: string): MathSegment[] {
 export function renderMathText(text: string): string {
   if (!text) return "";
 
-  return text
+  return fixCasesLineBreaks(text)
     .split(MATH_SPLIT_REGEX)
     .map((segment) => {
       if (!segment) return "";
@@ -85,19 +97,23 @@ function renderPlainSegment(segment: string): string {
   }
 
   html += escapeHtml(segment.slice(lastIndex));
-  return html.replace(/\r?\n/g, "<br/>");
+  return html.replace(/\r?\n/g, "<br/>").replace(/\$/g, "");
 }
 
 function renderKatex(latex: string, displayMode: boolean): string {
+  const safe = sanitizeLatex(latex);
   try {
-    return katex.renderToString(latex, {
+    return katex.renderToString(safe, {
       displayMode,
       throwOnError: false,
       trust: false,
       strict: false,
+      macros: {
+        "\\placeholder": "\\phantom{#1}",
+      },
     });
   } catch {
-    return `<code>${escapeHtml(latex)}</code>`;
+    return `<code>${escapeHtml(safe)}</code>`;
   }
 }
 
