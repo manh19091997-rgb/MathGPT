@@ -327,17 +327,32 @@ function EditorBody({
 
   useEffect(() => {
     if (!editingKey) return;
-    const keyboard = (
-      window as unknown as { mathVirtualKeyboard?: EventTarget }
-    ).mathVirtualKeyboard;
-    if (!keyboard) return;
-    const onToggle = () => {
-      const element = document.body.querySelector(".ML__keyboard");
-      const visible = element?.classList.contains("is-visible") ?? false;
-      if (!visible) closeEditing();
+    let disposed = false;
+    let detach: (() => void) | null = null;
+    const attach = () => {
+      const keyboard = (
+        window as unknown as { mathVirtualKeyboard?: EventTarget }
+      ).mathVirtualKeyboard;
+      if (!keyboard || detach) return;
+      const onToggle = () => {
+        const element = document.body.querySelector(".ML__keyboard");
+        const visible = element?.classList.contains("is-visible") ?? false;
+        if (!visible) closeEditing();
+      };
+      keyboard.addEventListener("virtual-keyboard-toggle", onToggle);
+      detach = () => keyboard.removeEventListener("virtual-keyboard-toggle", onToggle);
     };
-    keyboard.addEventListener("virtual-keyboard-toggle", onToggle);
-    return () => keyboard.removeEventListener("virtual-keyboard-toggle", onToggle);
+    attach();
+    // mathlive có thể chưa load khi effect chạy (mathVirtualKeyboard chưa tồn tại) — attach lại sau khi module sẵn sàng.
+    if (!detach) {
+      import("mathlive").then(() => {
+        if (!disposed) attach();
+      });
+    }
+    return () => {
+      disposed = true;
+      detach?.();
+    };
   }, [editingKey, closeEditing]);
 
   const insertFormula = useCallback(() => {

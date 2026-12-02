@@ -47,7 +47,9 @@ async function setMathValue(
 
 /** Bấm nút ∑ Công thức → math-field inline hiện trong editor (không popover). */
 async function clickInsertFormula(page: import("@playwright/test").Page) {
-  const button = page.getByRole("button", { name: "∑ Công thức" });
+  const button = page
+    .getByRole("button", { name: "∑ Công thức" })
+    .first();
   await button.evaluate((el) => (el as HTMLButtonElement).click());
   await page.waitForFunction(
     () => {

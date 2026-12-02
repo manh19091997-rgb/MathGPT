@@ -30,6 +30,7 @@ interface FormulaTextareaProps {
   readOnly?: boolean;
   showPreview?: boolean;
   errorLine?: number | null;
+  ariaLabel?: string;
   onPaste?: (event: React.ClipboardEvent<HTMLTextAreaElement>) => void;
 }
 
@@ -41,6 +42,7 @@ export default function FormulaTextarea({
   readOnly = false,
   showPreview = true,
   errorLine,
+  ariaLabel,
   onPaste,
 }: FormulaTextareaProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -107,6 +109,7 @@ export default function FormulaTextarea({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onPaste={onPaste}
+          aria-label={ariaLabel}
           onScroll={(event) => {
             if (overlayRef.current) {
               overlayRef.current.style.transform = `translateY(${-event.currentTarget.scrollTop}px)`;

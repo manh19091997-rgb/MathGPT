@@ -459,7 +459,7 @@ export default function AssignmentComposer({
           <div className="grid gap-6 lg:grid-cols-2">
             {/* ===== Trái: giáo viên nhập ===== */}
             <div className="flex min-w-0 flex-col gap-4">
-              <label className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1.5">
                 <span className="text-sm font-medium text-blue-900">
                   Nội dung đề bài
                 </span>
@@ -471,6 +471,7 @@ export default function AssignmentComposer({
                       placeholder="Nhập đề bài vào đây — hoặc dán ảnh (Ctrl+V) trực tiếp vào ô này"
                       rows={4}
                       showPreview={false}
+                      ariaLabel="Nội dung đề bài"
                       onPaste={pasteProblemImage}
                     />
                   }
@@ -490,7 +491,7 @@ export default function AssignmentComposer({
                   dán ảnh (Ctrl+V) là AI tự đọc đề bài +
                   lời giải/đáp án nếu ảnh có sẵn.
                 </span>
-              </label>
+              </div>
 
               <ImageField
                 label="Ảnh đề bài — dán Ctrl+V vào ô “Nội dung đề bài”"
@@ -508,42 +509,38 @@ export default function AssignmentComposer({
                 }}
               />
 
-              <label className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium text-blue-900">
                   Đáp án chuẩn
                 </span>
-                <textarea
+                <FormulaTextarea
                   value={question.expectedAnswer}
-                  onChange={(event) =>
-                    updateQuestion({ expectedAnswer: event.target.value })
-                  }
+                  onChange={(expectedAnswer) => updateQuestion({ expectedAnswer })}
                   placeholder="Đáp án hoặc kết quả cuối cùng..."
                   rows={2}
-                  maxLength={8000}
-                  className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
+                  showPreview={false}
+                  ariaLabel="Đáp án chuẩn"
                 />
-              </label>
+              </div>
 
-              <label className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium text-blue-900">
                   Lời giải tham khảo
                 </span>
-                <textarea
+                <FormulaTextarea
                   value={question.referenceSolution}
-                  onChange={(event) =>
-                    updateQuestion({ referenceSolution: event.target.value })
-                  }
+                  onChange={(referenceSolution) => updateQuestion({ referenceSolution })}
                   placeholder="Mỗi dòng một phép biến đổi, tự xuống dòng... — hoặc dán ảnh lời giải (Ctrl+V) vào ô này"
                   rows={4}
-                  maxLength={8000}
+                  showPreview={false}
+                  ariaLabel="Lời giải tham khảo"
                   onPaste={pasteSolutionImage}
-                  className="resize-y rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
                 />
                 <span className="text-xs text-blue-500">
                   💡 Dán ảnh lời giải (Ctrl+V) vào ô này — AI tự đọc, điền lời
                   giải + đáp án, ảnh hiện ở cột phải.
                 </span>
-              </label>
+              </div>
 
               {/* ===== Nâng cao: trường phụ, AI vẫn điền ===== */}
               <details className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
@@ -595,58 +592,52 @@ export default function AssignmentComposer({
                     }}
                   />
 
-                  <label className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-1.5">
                     <span className="text-sm font-medium text-blue-900">
                       Hướng dẫn chấm
                     </span>
-                    <textarea
+                    <FormulaTextarea
                       value={question.gradingGuide}
-                      onChange={(event) =>
-                        updateQuestion({ gradingGuide: event.target.value })
-                      }
+                      onChange={(gradingGuide) => updateQuestion({ gradingGuide })}
                       placeholder="Quy tắc tính điểm cho bài làm..."
                       rows={3}
-                      maxLength={8000}
-                      className="resize-y rounded-2xl border border-blue-200 bg-white px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
+                      showPreview={false}
+                      ariaLabel="Hướng dẫn chấm"
                     />
-                  </label>
+                  </div>
 
-                  <label className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-1.5">
                     <span className="text-sm font-medium text-blue-900">
                       Các lỗi sai thường gặp
                     </span>
-                    <textarea
+                    <FormulaTextarea
                       value={question.commonMistakes}
-                      onChange={(event) =>
-                        updateQuestion({ commonMistakes: event.target.value })
-                      }
+                      onChange={(commonMistakes) => updateQuestion({ commonMistakes })}
                       placeholder="Ví dụ: Nhầm dấu khi chuyển vế, quên chia cả hai vế..."
                       rows={3}
-                      maxLength={8000}
-                      className="resize-y rounded-2xl border border-blue-200 bg-white px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
+                      showPreview={false}
+                      ariaLabel="Các lỗi sai thường gặp"
                     />
-                  </label>
+                  </div>
 
                   <div className="flex flex-col gap-3">
                     <span className="text-sm font-medium text-blue-900">
                       Gợi ý theo bốn cấp
                     </span>
                     {HINT_LEVELS.map((hint) => (
-                      <label key={hint.level} className="flex flex-col gap-1.5">
+                      <div key={hint.level} className="flex flex-col gap-1.5">
                         <span className="text-xs font-medium text-blue-700">
                           {hint.label} — {hint.description}
                         </span>
-                        <textarea
+                        <FormulaTextarea
                           value={question.hints[hint.level]}
-                          onChange={(event) =>
-                            updateHint(hint.level, event.target.value)
-                          }
+                          onChange={(value) => updateHint(hint.level, value)}
                           placeholder={`Nội dung gợi ý ${hint.label.toLowerCase()}...`}
                           rows={2}
-                          maxLength={4000}
-                          className="resize-y rounded-2xl border border-blue-200 bg-white px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
+                          showPreview={false}
+                          ariaLabel={`Gợi ý ${hint.label}`}
                         />
-                      </label>
+                      </div>
                     ))}
                   </div>
                 </div>
