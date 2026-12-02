@@ -48,6 +48,16 @@ describe("Hiển thị công thức toán học", () => {
     expect(inline.indexOf("\\(")).toBe(-1);
   });
 
+  it("sua form-feed (model gõ \\f trong JSON) thanh backslash", () => {
+    // Dữ liệu hỏng thật: JSON.parse("\frac") thành form-feed + "rac{15}{3}".
+    const broken = "Tiếp theo, chia cả hai vế cho 3: $\u000crac{15}{3}$";
+    const html = renderMathText(broken);
+    expect(html).toContain("katex");
+    expect(html).not.toContain("\u000c");
+    expect(html).toContain("mfrac");
+    expect(html).not.toContain("#cc0000"); // không còn là mã lỗi KaTeX màu đỏ
+  });
+
   it("TU HIEN THI cong thức gõ THIEU $...$ (nội dung cũ bị mã thô)", () => {
     // Chuỗi hỏng thật trong ảnh phản hồi của người dùng:
     const broken = "\\begin{cases} \\\\ \\end{cases}\\angle\\approx\\pi\\div\\frac{1}{2}";

@@ -23,8 +23,10 @@ export default function TeacherDashboardPage() {
 
 async function DashboardStats() {
   const teacher = await requireTeacher();
-  const classes = await listClassesForTeacher(teacher.id);
-  const insights = await getDashboardInsights(teacher.id);
+  const [classes, insights] = await Promise.all([
+    listClassesForTeacher(teacher.id),
+    getDashboardInsights(teacher.id),
+  ]);
 
   const totalClasses = classes.length;
 

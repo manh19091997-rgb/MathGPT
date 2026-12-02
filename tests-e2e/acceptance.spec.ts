@@ -93,9 +93,9 @@ test("2: Giáo viên tạo bài tập và xuất bản", async ({ page }) => {
   await page
     .locator('[aria-label="Nội dung đề bài"]')
     .fill(problemText);
-  await page.getByLabel("Đáp án chuẩn").fill("x = 5");
+  await page.locator('[aria-label="Đáp án chuẩn"]').fill("x = 5");
   await page
-    .getByLabel("Lời giải tham khảo")
+    .locator('[aria-label="Lời giải tham khảo"]')
     .fill("3x = 20 - 5 = 15, chia hai vế cho 3 nên x = 5");
 
   const [createResponse] = await Promise.all([

@@ -50,12 +50,14 @@ test("Chuẩn bị: giáo viên tạo lớp + bài có đáp án bí mật", asy
   await page.goto("/assignments/new");
   await page.getByLabel("Tên bài tập").fill(`Bai Bao Mat ${stamp}`);
   await page.locator('[aria-label="Nội dung đề bài"]').fill("Giải phương trình: 3x + 5 = 20");
-  await page.getByLabel("Đáp án chuẩn").fill("DAP-AN-BI-MAT-XYZ");
+  await page.locator('[aria-label="Đáp án chuẩn"]').fill("DAP-AN-BI-MAT-XYZ");
   // Mở mục Nâng cao để thấy các ô gợi ý.
   await page
     .getByText("Nâng cao (loại câu, gợi ý, hướng dẫn chấm…)")
     .click();
-  await page.getByRole("textbox", { name: /Cấp 4 – Lời giải/ }).fill("LOI-GIAI-BI-MAT-XYZ");
+  await page
+    .locator('[aria-label="Gợi ý Cấp 4 – Lời giải"]')
+    .fill("LOI-GIAI-BI-MAT-XYZ");
   // maxHintLevel mặc định = 2 (học sinh KHÔNG được xem cấp 3–4).
   await page.getByRole("button", { name: "Duyệt và xuất bản" }).click();
   await expect(page.getByText("Đã giao", { exact: true })).toBeVisible();

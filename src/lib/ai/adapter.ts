@@ -56,47 +56,84 @@ async function openaiChatJSON<T>(
 
   const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.3,
-      max_tokens: 1000,
-      messages: [
-        { role: "system", content: args.system },
-        { role: "user", content: args.user },
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: "tutor_feedback",
-          strict: true,
-          schema: jsonSchema,
-        },
+  const TIMEOUT_MS = 45_000;
+  const RETRY_HINT =
+    "Lần trước bạn trả lời không hợp lệ (bị cắt giữa chừng, rỗng hoặc quá chậm). Trả lại JSON NGẮN GỌN nhất nhưng đủ các trường bắt buộc, không diễn giải thừa, đảm bảo đóng đủ ngoặc.";
+  const messages = [
+    { role: "system" as const, content: args.system },
+    { role: "user" as const, content: args.user },
+  ];
+
+  const callOnce = async (retryHint?: string): Promise<T> => {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
       },
-    }),
-  });
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      body: JSON.stringify({
+        model,
+        temperature: 0.3,
+        max_tokens: 1000,
+        messages: retryHint
+          ? [...messages, { role: "user", content: retryHint }]
+          : messages,
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "tutor_feedback",
+            strict: true,
+            schema: jsonSchema,
+          },
+        },
+      }),
+    });
 
-  if (!response.ok) {
-    const body = await response.text().catch(() => "");
-    throw new Error(`Lỗi OpenAI ${response.status}: ${body.slice(0, 200)}`);
-  }
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      throw new Error(`Lỗi OpenAI ${response.status}: ${body.slice(0, 200)}`);
+    }
 
-  const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (typeof content !== "string") {
-    throw new Error("OpenAI không trả về nội dung");
-  }
+    const data = await response.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== "string" || content.length === 0) {
+      throw new Error("__CUT__");
+    }
 
-  const parsed = schema.safeParse(JSON.parse(content));
-  if (!parsed.success) {
-    throw new Error("Phản hồi AI không đúng cấu trúc");
+    let json: unknown;
+    try {
+      json = JSON.parse(content);
+    } catch {
+      throw new Error("__CUT__");
+    }
+    const parsed = schema.safeParse(json);
+    if (!parsed.success) throw new Error("Phản hồi AI không đúng cấu trúc");
+    return parsed.data;
+  };
+
+  try {
+    return await callOnce();
+  } catch (error) {
+    const retryable =
+      error instanceof Error &&
+      (error.message === "__CUT__" || error.name === "TimeoutError");
+    if (!retryable) throw error;
+    try {
+      return await callOnce(RETRY_HINT);
+    } catch (retryError) {
+      if (
+        retryError instanceof Error &&
+        retryError.message === "__CUT__"
+      ) {
+        throw new Error("AI trả về JSON bị cắt giữa chừng — thử lại sau.");
+      }
+      if (retryError instanceof Error && retryError.name === "TimeoutError") {
+        throw new Error("AI trả lời quá chậm (hơn 45 giây) — thử lại.");
+      }
+      throw retryError;
+    }
   }
-  return parsed.data;
 }
 
 const TUTOR_JSON_SCHEMA: Record<string, unknown> = {

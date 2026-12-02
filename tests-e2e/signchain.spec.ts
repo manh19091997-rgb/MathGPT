@@ -48,9 +48,9 @@ test("1: tạo lớp + bài đề hệ", async ({ page }) => {
   await page.goto("/assignments/new");
   await page.getByLabel("Tên bài tập").fill(assignmentName);
   await page.locator('[aria-label="Nội dung đề bài"]').fill(problemText);
-  await page.getByLabel("Đáp án chuẩn").fill("x = 4, y = -3");
+  await page.locator('[aria-label="Đáp án chuẩn"]').fill("x = 4, y = -3");
   await page
-    .getByLabel("Lời giải tham khảo")
+    .locator('[aria-label="Lời giải tham khảo"]')
     .fill("Cộng hai phương trình: 5x = 20 nên x = 4; thay vào được y = -3");
   const [createResponse] = await Promise.all([
     page.waitForResponse(

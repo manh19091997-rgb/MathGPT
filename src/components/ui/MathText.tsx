@@ -35,7 +35,7 @@ export interface MathSegment {
 
 export function splitMathSegments(text: string): MathSegment[] {
   if (!text) return [];
-  return fixCasesLineBreaks(text).split(MATH_SPLIT_REGEX).flatMap((segment): MathSegment[] => {
+  return fixCasesLineBreaks(text.replace(/\u000c/g, "\\f")).split(MATH_SPLIT_REGEX).flatMap((segment): MathSegment[] => {
     if (!segment) return [];
     if (segment.startsWith("$$") && segment.endsWith("$$")) {
       return [{ type: "math" as const, content: segment.slice(2, -2).trim(), display: true }];
@@ -56,7 +56,7 @@ export function splitMathSegments(text: string): MathSegment[] {
 export function renderMathText(text: string): string {
   if (!text) return "";
 
-  return fixCasesLineBreaks(text)
+  return fixCasesLineBreaks(text.replace(/\u000c/g, "\\f"))
     .split(MATH_SPLIT_REGEX)
     .map((segment) => {
       if (!segment) return "";

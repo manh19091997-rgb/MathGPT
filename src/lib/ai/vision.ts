@@ -6,6 +6,7 @@ import { checkExtracted, checkMathText } from "@/lib/ai/extractCheck";
 import { normalizeExtractedProblem, isJunkAnswer } from "@/lib/ai/extractNormalize";
 import { FORMAT_RULE, FORMAT_JSON } from "@/lib/ai/formatRule";
 import { SOLUTION_SAMPLE } from "@/lib/ai/examples/solutionSample";
+import { repairFormFeeds } from "@/lib/ai/jsonRepair";
 import { verifyFinalAnswer } from "@/lib/math/verify";
 
 
@@ -92,7 +93,7 @@ export async function chatJSON<T>(
 
     let json: unknown;
     try {
-      json = JSON.parse(content);
+      json = repairFormFeeds(JSON.parse(content));
     } catch {
       throw new Error("__CUT__");
     }
@@ -330,21 +331,13 @@ const coreSchema = z.object({
   expectedAnswer: z.string(),
   referenceSolution: z.string(),
 });
-const CORE_JSON_SCHEMA: Record<string, unknown> = {
-  type: "object",
-  properties: {
-    expectedAnswer: { type: "string" },
-    referenceSolution: { type: "string" },
-  },
-  required: ["expectedAnswer", "referenceSolution"],
-  additionalProperties: false,
-};
 
 const extrasSchema = z.object({
   commonMistakes: z.string(),
   gradingGuide: z.string(),
   hints: z.object({ 1: z.string(), 2: z.string(), 3: z.string(), 4: z.string() }),
 });
+
 const EXTRAS_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
@@ -361,6 +354,36 @@ const EXTRAS_JSON_SCHEMA: Record<string, unknown> = {
   additionalProperties: false,
 };
 
+const mergedSolutionSchema = coreSchema.merge(extrasSchema);
+const MERGED_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    expectedAnswer: { type: "string" },
+    referenceSolution: { type: "string" },
+    commonMistakes: { type: "string" },
+    gradingGuide: { type: "string" },
+    hints: {
+      type: "object",
+      properties: {
+        1: { type: "string" },
+        2: { type: "string" },
+        3: { type: "string" },
+        4: { type: "string" },
+      },
+      required: ["1", "2", "3", "4"],
+      additionalProperties: false,
+    },
+  },
+  required: [
+    "expectedAnswer",
+    "referenceSolution",
+    "commonMistakes",
+    "gradingGuide",
+    "hints",
+  ],
+  additionalProperties: false,
+};
+
 const coreSystem = (grade: number): string =>
   "Bạn là giáo viên Toán THCS Việt Nam giàu kinh nghiệm. Giải bài Toán dưới đây rồi trả lời giải + đáp án. " +
   "Lời giải viết có cấu trúc, chia thành các mục đánh số (ví dụ: 1. Đổi đơn vị và đặt ẩn, 2. Lập hệ phương trình, 3. Giải hệ phương trình, 4. Kết luận — chọn mục phù hợp với đề); " +
@@ -368,7 +391,7 @@ const coreSystem = (grade: number): string =>
   "giới hạn khoảng 30 dòng, mỗi dòng một việc cụ thể, xuống dòng bằng \\n trong chuỗi JSON. " +
   "Tự thay số kiểm tra, đừng bịa số; kiểm tra nghiệm/điều kiện rồi mới kết luận. " +
   "Đáp án viết ngắn gọn (\"x = 5; y = -1\", \"vô nghiệm\"). " +
-  "Trả JSON đúng cấu trúc, gọn — chỉ 2 trường." +
+  "Trả JSON đúng cấu trúc, gọn." +
   gradeRule(grade) +
   FORMAT_RULE +
   "\n\nVÍ DỤ MẪU về cấu trúc và trình bày — chỉ lấy CẤU TRÚC, TUYỆT ĐỐI KHÔNG sao chép số liệu hay nội dung của đề mẫu sang đề khác:\n" +
@@ -380,6 +403,15 @@ const extrasSystem =
   "\"gradingGuide\": hướng dẫn chấm; " +
   "\"hints\": đúng 4 cấp (cấp 1 nhắc kiến thức, cấp 2 định hướng, cấp 3 gợi ý thao tác, cấp 4 lời giải chi tiết) — cấp 1–3 KHÔNG nêu đáp án cuối. " +
   "Mỗi mục câu đủ chủ vị, ngắn, có dấu tiếng Việt đầy đủ. Trả JSON đúng cấu trúc." +
+  FORMAT_JSON;
+
+const mergedSystem = (grade: number): string =>
+  coreSystem(grade) +
+  "\n\nSAU KHI GIẢI XONG, viết tiếp vào CÙNG JSON 3 phần (KHÔNG giải lại, KHÔNG đổi đáp án vừa giải): " +
+  "\"commonMistakes\": 2–3 lỗi học sinh hay mắc với chính đề này; " +
+  "\"gradingGuide\": hướng dẫn chấm; " +
+  "\"hints\": đúng 4 cấp (cấp 1 nhắc kiến thức, cấp 2 định hướng, cấp 3 gợi ý thao tác, cấp 4 lời giải chi tiết) — cấp 1–3 KHÔNG nêu đáp án cuối. " +
+  "Mỗi mục câu đủ chủ vị, ngắn, có dấu tiếng Việt đầy đủ." +
   FORMAT_JSON;
 
 const VI = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
@@ -460,29 +492,32 @@ export async function generateSolutionDraft(input: {
   const grade = input.grade ?? 9;
   const user = `Đề bài: ${input.content}${input.topic ? `\nChủ đề: ${input.topic}` : ""}`;
 
-  const core = await chatJSON(
+  const merged = await chatJSON(
     [
-      { role: "system", content: coreSystem(grade) },
+      { role: "system", content: mergedSystem(grade) },
       { role: "user", content: user },
     ],
-    coreSchema,
-    CORE_JSON_SCHEMA,
+    mergedSolutionSchema,
+    MERGED_JSON_SCHEMA,
   );
-  const draft: GeneratedSolution = {
-    ...core,
-    content: input.content,
-    commonMistakes: "",
-    gradingGuide: "",
-    hints: { 1: "", 2: "", 3: "", 4: "" },
-  };
+
+  const draft: GeneratedSolution = { ...merged, content: input.content };
 
   finalizeAnswer(draft);
 
-  const extras = await askExtras(
-    `${user}\n\nĐáp án (bám đúng, KHÔNG đổi): ${draft.expectedAnswer}\nLời giải: ${draft.referenceSolution}`,
-    grade,
-  );
-  return { ...draft, ...extras };
+  const extrasMissing =
+    !draft.commonMistakes.trim() ||
+    !draft.gradingGuide.trim() ||
+    Object.values(draft.hints).some((hint) => !hint.trim());
+
+  if (unaccented(draft) || extrasMissing) {
+    const extras = await askExtras(
+      `${user}\n\nĐáp án (bám đúng, KHÔNG đổi): ${draft.expectedAnswer}\nLời giải: ${draft.referenceSolution}`,
+      grade,
+    );
+    return { ...draft, ...extras };
+  }
+  return draft;
 }
 
 
