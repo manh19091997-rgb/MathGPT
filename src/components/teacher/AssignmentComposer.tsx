@@ -513,29 +513,54 @@ export default function AssignmentComposer({
                 <span className="text-sm font-medium text-blue-900">
                   Đáp án chuẩn
                 </span>
-                <FormulaTextarea
-                  value={question.expectedAnswer}
-                  onChange={(expectedAnswer) => updateQuestion({ expectedAnswer })}
-                  placeholder="Đáp án hoặc kết quả cuối cùng..."
-                  rows={2}
-                  showPreview={false}
-                  ariaLabel="Đáp án chuẩn"
-                />
+                <EditorBoundary
+                  fallback={
+                    <FormulaTextarea
+                      value={question.expectedAnswer}
+                      onChange={(expectedAnswer) => updateQuestion({ expectedAnswer })}
+                      placeholder="Đáp án hoặc kết quả cuối cùng..."
+                      rows={2}
+                      showPreview={false}
+                      ariaLabel="Đáp án chuẩn"
+                    />
+                  }
+                >
+                  <MathRichEditor
+                    value={question.expectedAnswer}
+                    onChange={(expectedAnswer) => updateQuestion({ expectedAnswer })}
+                    placeholder="Đáp án hoặc kết quả cuối cùng..."
+                    ariaLabel="Đáp án chuẩn"
+                    rows={2}
+                  />
+                </EditorBoundary>
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium text-blue-900">
                   Lời giải tham khảo
                 </span>
-                <FormulaTextarea
-                  value={question.referenceSolution}
-                  onChange={(referenceSolution) => updateQuestion({ referenceSolution })}
-                  placeholder="Mỗi dòng một phép biến đổi, tự xuống dòng... — hoặc dán ảnh lời giải (Ctrl+V) vào ô này"
-                  rows={4}
-                  showPreview={false}
-                  ariaLabel="Lời giải tham khảo"
-                  onPaste={pasteSolutionImage}
-                />
+                <EditorBoundary
+                  fallback={
+                    <FormulaTextarea
+                      value={question.referenceSolution}
+                      onChange={(referenceSolution) => updateQuestion({ referenceSolution })}
+                      placeholder="Mỗi dòng một phép biến đổi, tự xuống dòng... — hoặc dán ảnh lời giải (Ctrl+V) vào ô này"
+                      rows={4}
+                      showPreview={false}
+                      ariaLabel="Lời giải tham khảo"
+                      onPaste={pasteSolutionImage}
+                    />
+                  }
+                >
+                  <MathRichEditor
+                    value={question.referenceSolution}
+                    onChange={(referenceSolution) => updateQuestion({ referenceSolution })}
+                    placeholder="Mỗi dòng một phép biến đổi, tự xuống dòng... — hoặc dán ảnh lời giải (Ctrl+V) vào ô này"
+                    ariaLabel="Lời giải tham khảo"
+                    rows={4}
+                    onPaste={pasteSolutionImage}
+                  />
+                </EditorBoundary>
                 <span className="text-xs text-blue-500">
                   💡 Dán ảnh lời giải (Ctrl+V) vào ô này — AI tự đọc, điền lời
                   giải + đáp án, ảnh hiện ở cột phải.
@@ -596,28 +621,52 @@ export default function AssignmentComposer({
                     <span className="text-sm font-medium text-blue-900">
                       Hướng dẫn chấm
                     </span>
-                    <FormulaTextarea
-                      value={question.gradingGuide}
-                      onChange={(gradingGuide) => updateQuestion({ gradingGuide })}
-                      placeholder="Quy tắc tính điểm cho bài làm..."
-                      rows={3}
-                      showPreview={false}
-                      ariaLabel="Hướng dẫn chấm"
-                    />
+                    <EditorBoundary
+                      fallback={
+                        <FormulaTextarea
+                          value={question.gradingGuide}
+                          onChange={(gradingGuide) => updateQuestion({ gradingGuide })}
+                          placeholder="Quy tắc tính điểm cho bài làm..."
+                          rows={3}
+                          showPreview={false}
+                          ariaLabel="Hướng dẫn chấm"
+                        />
+                      }
+                    >
+                      <MathRichEditor
+                        value={question.gradingGuide}
+                        onChange={(gradingGuide) => updateQuestion({ gradingGuide })}
+                        placeholder="Quy tắc tính điểm cho bài làm..."
+                        ariaLabel="Hướng dẫn chấm"
+                        rows={3}
+                      />
+                    </EditorBoundary>
                   </div>
 
                   <div className="flex flex-col gap-1.5">
                     <span className="text-sm font-medium text-blue-900">
                       Các lỗi sai thường gặp
                     </span>
-                    <FormulaTextarea
-                      value={question.commonMistakes}
-                      onChange={(commonMistakes) => updateQuestion({ commonMistakes })}
-                      placeholder="Ví dụ: Nhầm dấu khi chuyển vế, quên chia cả hai vế..."
-                      rows={3}
-                      showPreview={false}
-                      ariaLabel="Các lỗi sai thường gặp"
-                    />
+                    <EditorBoundary
+                      fallback={
+                        <FormulaTextarea
+                          value={question.commonMistakes}
+                          onChange={(commonMistakes) => updateQuestion({ commonMistakes })}
+                          placeholder="Ví dụ: Nhầm dấu khi chuyển vế, quên chia cả hai vế..."
+                          rows={3}
+                          showPreview={false}
+                          ariaLabel="Các lỗi sai thường gặp"
+                        />
+                      }
+                    >
+                      <MathRichEditor
+                        value={question.commonMistakes}
+                        onChange={(commonMistakes) => updateQuestion({ commonMistakes })}
+                        placeholder="Ví dụ: Nhầm dấu khi chuyển vế, quên chia cả hai vế..."
+                        ariaLabel="Các lỗi sai thường gặp"
+                        rows={3}
+                      />
+                    </EditorBoundary>
                   </div>
 
                   <div className="flex flex-col gap-3">
@@ -629,14 +678,26 @@ export default function AssignmentComposer({
                         <span className="text-xs font-medium text-blue-700">
                           {hint.label} — {hint.description}
                         </span>
-                        <FormulaTextarea
-                          value={question.hints[hint.level]}
-                          onChange={(value) => updateHint(hint.level, value)}
-                          placeholder={`Nội dung gợi ý ${hint.label.toLowerCase()}...`}
-                          rows={2}
-                          showPreview={false}
-                          ariaLabel={`Gợi ý ${hint.label}`}
-                        />
+                        <EditorBoundary
+                          fallback={
+                            <FormulaTextarea
+                              value={question.hints[hint.level]}
+                              onChange={(value) => updateHint(hint.level, value)}
+                              placeholder={`Nội dung gợi ý ${hint.label.toLowerCase()}...`}
+                              rows={2}
+                              showPreview={false}
+                              ariaLabel={`Gợi ý ${hint.label}`}
+                            />
+                          }
+                        >
+                          <MathRichEditor
+                            value={question.hints[hint.level]}
+                            onChange={(value) => updateHint(hint.level, value)}
+                            placeholder={`Nội dung gợi ý ${hint.label.toLowerCase()}...`}
+                            ariaLabel={`Gợi ý ${hint.label}`}
+                            rows={2}
+                          />
+                        </EditorBoundary>
                       </div>
                     ))}
                   </div>

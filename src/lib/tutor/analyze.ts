@@ -37,29 +37,35 @@ export async function analyzeStudentAnswer(
 > {
   const context = await getTutorContext(student, input.assignmentId);
   if (!context) return { ok: false, reason: "no_context" };
-
-  const saveResult = await saveProgressForStudent(
-    student,
-    input.assignmentId,
-    input.answer,
-  );
-  if (saveResult === "already_submitted") {
-    return { ok: false, reason: "already_submitted" };
-  }
-  if (saveResult === "assignment_unavailable") {
+  if (context.submitted) return { ok: false, reason: "already_submitted" };
+  if (!context.assignmentOpen) {
     return { ok: false, reason: "assignment_unavailable" };
   }
-
-  const submissionId = await getSubmissionId(student, input.assignmentId);
-  if (!submissionId) return { ok: false, reason: "no_context" };
 
   const { lines, errorLine, verification } = analyzeAnswerText(
     input.answer,
     context.problemContent,
   );
 
+  const saveP = saveProgressForStudent(
+    student,
+    input.assignmentId,
+    input.answer,
+  );
+  void saveP.catch(() => {});
+
+  const idP = context.submissionId
+    ? Promise.resolve(context.submissionId)
+    : saveP.then((result) =>
+        result === "ok"
+          ? getSubmissionId(student, input.assignmentId)
+          : null,
+      );
+
   const errorRepeatCount = errorLine
-    ? await countWrongFeedbacks(submissionId, errorLine)
+    ? await idP.then((id) =>
+        id ? countWrongFeedbacks(id, errorLine).catch(() => 0) : 0,
+      )
     : 0;
 
   let feedback: TutorFeedback;
@@ -98,6 +104,17 @@ export async function analyzeStudentAnswer(
       studentLines: lines.join("\n"),
     },
   );
+
+  const saveResult = await saveP;
+  if (saveResult === "already_submitted") {
+    return { ok: false, reason: "already_submitted" };
+  }
+  if (saveResult === "assignment_unavailable") {
+    return { ok: false, reason: "assignment_unavailable" };
+  }
+
+  const submissionId = await idP;
+  if (!submissionId) return { ok: false, reason: "no_context" };
 
   await saveTutorFeedback({
     submissionId,

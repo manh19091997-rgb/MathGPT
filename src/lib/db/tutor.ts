@@ -18,6 +18,8 @@ export interface TutorContext {
   showSolutionAfterSubmit: boolean;
   answerOpenAt: string | null;
   submitted: boolean;
+  assignmentOpen: boolean;
+  submissionId: string | null;
   referenceMaterials: Array<{ filename: string; text: string }>;
 }
 
@@ -27,24 +29,28 @@ export async function getTutorContext(
 ): Promise<TutorContext | null> {
   const service = createServiceClient();
 
-  const { data: assignment } = await service
-    .from("assignments")
-    .select(
-      "id, class_id, ai_enabled, hints_enabled, max_hint_level, show_solution_after_submit, answer_open_at, reference_materials, content, expected_answer, reference_solution, grading_guide, common_mistakes, hints",
-    )
-    .eq("id", assignmentId)
-    .eq("class_id", student.classId)
-    .maybeSingle();
+  const [assignmentResult, submissionResult] = await Promise.all([
+    service
+      .from("assignments")
+      .select(
+        "id, class_id, status, ai_enabled, hints_enabled, max_hint_level, show_solution_after_submit, answer_open_at, reference_materials, content, expected_answer, reference_solution, grading_guide, common_mistakes, hints",
+      )
+      .eq("id", assignmentId)
+      .eq("class_id", student.classId)
+      .maybeSingle(),
+    service
+      .from("submissions")
+      .select("id, status")
+      .eq("assignment_id", assignmentId)
+      .eq("member_id", student.memberId)
+      .eq("attempt_number", 1)
+      .maybeSingle(),
+  ]);
 
+  const { data: assignment } = assignmentResult;
   if (!assignment) return null;
 
-  const { data: submission } = await service
-    .from("submissions")
-    .select("status")
-    .eq("assignment_id", assignmentId)
-    .eq("member_id", student.memberId)
-    .eq("attempt_number", 1)
-    .maybeSingle();
+  const { data: submission } = submissionResult;
 
   const hints: Record<number, string> = {};
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -69,6 +75,8 @@ export async function getTutorContext(
     showSolutionAfterSubmit: assignment.show_solution_after_submit,
     answerOpenAt: assignment.answer_open_at,
     submitted: submission?.status === "submitted" || submission?.status === "graded",
+    assignmentOpen: assignment.status !== "closed",
+    submissionId: submission?.id ?? null,
     referenceMaterials: (assignment.reference_materials ?? []) as Array<{
       filename: string;
       text: string;

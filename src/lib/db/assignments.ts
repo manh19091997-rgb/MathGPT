@@ -245,15 +245,7 @@ export async function updateAssignmentContentForTeacher(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const service = createServiceClient();
 
-  const { data: current } = await service
-    .from("assignments")
-    .select("id, class_id")
-    .eq("id", assignmentId)
-    .eq("teacher_id", teacherId)
-    .maybeSingle();
-  if (!current) return { ok: false, error: "Không tìm thấy bài tập của bạn." };
-
-  const { error } = await service
+  const { data, error } = await service
     .from("assignments")
     .update({
       name: input.name,
@@ -272,10 +264,15 @@ export async function updateAssignmentContentForTeacher(
       ...problemColumns(input.problem),
       updated_at: new Date().toISOString(),
     })
-    .eq("id", assignmentId);
+    .eq("id", assignmentId)
+    .eq("teacher_id", teacherId)
+    .select("id");
 
   if (error) {
     return { ok: false, error: `Không lưu được bài tập: ${error.message}` };
+  }
+  if (!data || data.length === 0) {
+    return { ok: false, error: "Không tìm thấy bài tập của bạn." };
   }
 
   return { ok: true };

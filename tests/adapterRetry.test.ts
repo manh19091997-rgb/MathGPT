@@ -1,0 +1,120 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  analyzeAnswerWithAI,
+  type AnalyzeAnswerContext,
+} from "@/lib/ai/adapter";
+
+const FEEDBACK = {
+  stepStatus: "CORRECT",
+  errorKind: null,
+  comment: "Bài làm đúng.",
+  errorLocation: null,
+  errorLine: null,
+  explanation: null,
+  guidingQuestion: null,
+  nextHint: null,
+  verificationStatus: "verified",
+};
+
+function makeContext(): AnalyzeAnswerContext {
+  return {
+    problemContent: "Giải phương trình: 2x + 4 = 10",
+    expectedAnswer: "x = 3",
+    referenceSolution: "2x = 6 nên x = 3",
+    gradingGuide: "",
+    commonMistakes: "",
+    lines: ["2x + 4 = 10", "2x = 6", "x = 3"],
+    errorLine: null,
+    verification: {
+      method: "none",
+      status: "verified",
+      definiteError: false,
+      detail: "Đúng.",
+    },
+    errorRepeatCount: 0,
+    maxHintLevel: 3,
+    referenceMaterials: [],
+  };
+}
+
+function completionResponse(content: string): Response {
+  return Response.json({ choices: [{ message: { content } }] });
+}
+
+function requestBody(call: unknown[]): { messages: Array<{ role: string; content: string }> } {
+  const init = call[1] as RequestInit;
+  return JSON.parse(String(init.body));
+}
+
+describe("retry khi OpenAI trả JSON cắt hoặc timeout", () => {
+  const originalKey = process.env.OPENAI_API_KEY;
+
+  beforeEach(() => {
+    process.env.OPENAI_API_KEY = "test-key";
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    if (originalKey === undefined) {
+      delete process.env.OPENAI_API_KEY;
+    } else {
+      process.env.OPENAI_API_KEY = originalKey;
+    }
+  });
+
+  it("JSON rỗng → gọi lại kèm hint và trả kết quả", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(completionResponse(""))
+      .mockResolvedValueOnce(completionResponse(JSON.stringify(FEEDBACK)));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await analyzeAnswerWithAI(makeContext());
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(requestBody(fetchMock.mock.calls[1]).messages.at(-1)?.content).toContain(
+      "JSON NGẮN GỌN",
+    );
+    expect(result.stepStatus).toBe("CORRECT");
+  });
+
+  it("timeout → gọi lại và trả kết quả", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() =>
+        Promise.reject(new DOMException("timeout", "TimeoutError")),
+      )
+      .mockResolvedValueOnce(completionResponse(JSON.stringify(FEEDBACK)));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await analyzeAnswerWithAI(makeContext());
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.stepStatus).toBe("CORRECT");
+  });
+
+  it("lỗi server → không retry", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("boom", { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(analyzeAnswerWithAI(makeContext())).rejects.toThrow(
+      "Lỗi OpenAI 500",
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("sai cấu trúc schema → không retry", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(completionResponse(JSON.stringify({ bogus: 1 })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(analyzeAnswerWithAI(makeContext())).rejects.toThrow(
+      "Phản hồi AI không đúng cấu trúc",
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
