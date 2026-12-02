@@ -63,7 +63,9 @@ export async function analyzeStudentAnswer(
       );
 
   const errorRepeatCount = errorLine
-    ? await idP.then((id) => (id ? countWrongFeedbacks(id, errorLine) : 0))
+    ? await idP.then((id) =>
+        id ? countWrongFeedbacks(id, errorLine).catch(() => 0) : 0,
+      )
     : 0;
 
   let feedback: TutorFeedback;

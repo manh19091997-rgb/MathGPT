@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 const BASE = process.env.BENCH_BASE ?? "http://localhost:3000";
 const RUNS = Number(process.env.BENCH_RUNS ?? 3);
 
@@ -46,13 +48,55 @@ function stats(samples) {
   return { runs: values, avg };
 }
 
+function loadEnv() {
+  let text;
+  try {
+    text = readFileSync(".env", "utf8");
+  } catch {
+    return null;
+  }
+  return Object.fromEntries(
+    text
+      .split(/\r?\n/)
+      .filter((l) => l.includes("=") && !l.startsWith("#"))
+      .map((l) => {
+        const i = l.indexOf("=");
+        return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
+      }),
+  );
+}
+
+async function runSql(sql) {
+  const env = loadEnv();
+  if (!env?.SUPABASE_URL || !env?.SUPABASE_TOKEN) {
+    throw new Error("Thiếu SUPABASE_URL hoặc SUPABASE_TOKEN trong .env");
+  }
+  const ref = new URL(env.SUPABASE_URL).hostname.split(".")[0];
+  const res = await fetch(
+    `https://api.supabase.com/v1/projects/${ref}/database/query`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.SUPABASE_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query: sql }),
+    },
+  );
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} ${JSON.stringify(body)}`);
+  }
+}
+
 const stamp = Date.now();
 const problem = "Giải phương trình: 3x + 5 = 20";
 const answer = "3x = 20 - 5 = 15 nên x = 5";
+const email = `bench-${stamp}@example.com`;
 
 const teacher = cookieJar();
 await call(teacher, "/api/teacher/signup", {
-  email: `bench-${stamp}@example.com`,
+  email,
   password: "MatKhauBench123!",
   displayName: "Bench Teacher",
 });
@@ -122,3 +166,22 @@ console.log(
     2,
   ),
 );
+
+const cleanupSql = `
+DELETE FROM tutor_feedback WHERE submission_id IN (SELECT id FROM submissions WHERE assignment_id = '${assignment.id}');
+DELETE FROM submissions WHERE assignment_id = '${assignment.id}';
+DELETE FROM assignments WHERE id = '${assignment.id}';
+DELETE FROM student_sessions WHERE member_id IN (SELECT id FROM class_members WHERE class_id = '${klass.id}');
+DELETE FROM class_members WHERE class_id = '${klass.id}';
+DELETE FROM classes WHERE id = '${klass.id}';
+DELETE FROM teacher_profiles WHERE id IN (SELECT id FROM auth.users WHERE email = '${email}');
+DELETE FROM auth.users WHERE email = '${email}';
+`;
+
+try {
+  await runSql(cleanupSql);
+  console.log("cleanup: OK");
+} catch (error) {
+  console.error(`cleanup THẤT BẠI — rác còn trong DB: ${error.message}`);
+  process.exitCode = 1;
+}

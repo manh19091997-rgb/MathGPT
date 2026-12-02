@@ -18,23 +18,24 @@ export const getCurrentTeacher = cache(
       await connection();
 
       const authClient = await createAuthClient();
-      const { data } = await authClient.auth.getClaims();
-      const claims = data?.claims;
+      const {
+        data: { user },
+      } = await authClient.auth.getUser();
 
-      if (!claims?.sub || !claims.email) return null;
+      if (!user || !user.email) return null;
 
       const service = createServiceClient();
       const { data: profile } = await service
         .from("teacher_profiles")
         .select("id, display_name")
-        .eq("id", claims.sub)
+        .eq("id", user.id)
         .maybeSingle();
 
       if (!profile) return null;
 
       return {
         id: profile.id,
-        email: claims.email,
+        email: user.email,
         displayName: profile.display_name,
       };
     } catch {

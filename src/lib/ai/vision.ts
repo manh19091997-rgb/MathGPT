@@ -338,7 +338,7 @@ const extrasSchema = z.object({
   hints: z.object({ 1: z.string(), 2: z.string(), 3: z.string(), 4: z.string() }),
 });
 
-const EXTRAS_JSON_SCHEMA: Record<string, unknown> = {
+const EXTRAS_JSON_SCHEMA = {
   type: "object",
   properties: {
     commonMistakes: { type: "string" },
@@ -355,32 +355,14 @@ const EXTRAS_JSON_SCHEMA: Record<string, unknown> = {
 };
 
 const mergedSolutionSchema = coreSchema.merge(extrasSchema);
-const MERGED_JSON_SCHEMA: Record<string, unknown> = {
+const MERGED_JSON_SCHEMA = {
   type: "object",
   properties: {
     expectedAnswer: { type: "string" },
     referenceSolution: { type: "string" },
-    commonMistakes: { type: "string" },
-    gradingGuide: { type: "string" },
-    hints: {
-      type: "object",
-      properties: {
-        1: { type: "string" },
-        2: { type: "string" },
-        3: { type: "string" },
-        4: { type: "string" },
-      },
-      required: ["1", "2", "3", "4"],
-      additionalProperties: false,
-    },
+    ...EXTRAS_JSON_SCHEMA.properties,
   },
-  required: [
-    "expectedAnswer",
-    "referenceSolution",
-    "commonMistakes",
-    "gradingGuide",
-    "hints",
-  ],
+  required: ["expectedAnswer", "referenceSolution", ...EXTRAS_JSON_SCHEMA.required],
   additionalProperties: false,
 };
 
