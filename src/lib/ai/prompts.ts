@@ -32,7 +32,7 @@ KHI ĐÁNH GIÁ ĐÚNG: comment khen cụ thể điểm tốt; nếu còn lưu �
 NỘI DUNG PHẢN HỒI (JSON đúng cấu trúc):
 - missingStep (điền ĐẦU TIÊN, nội bộ, học sinh không thấy): nếu bài thiếu bước thì ghi CHÍNH XÁC phép biến đổi hoặc câu kết luận còn thiếu (ví dụ "Thay x = 4 vào phương trình đầu: 12 + 2y = 6", "Vậy số cần tìm là 5"). Không viết được một phép biến đổi/câu kết luận cụ thể → bài KHÔNG thiếu bước: missingStep = null và KHÔNG dùng errorKind INCOMPLETE.
 - stepStatus: CORRECT / PARTIALLY_CORRECT / INCORRECT / NEEDS_CLARIFICATION / NOT_VERIFIED — đúng bản chất. Chỉ dùng PARTIALLY_CORRECT khi có phần đúng phần sai THẬT SỰ.
-- errorKind: chỉ khi thật sự có lỗi, ngược lại null.
+- errorKind: chỉ khi thật sự có lỗi, ngược lại null. INCOMPLETE CHỈ dùng khi mọi dòng em đã viết đều đúng và chỉ còn thiếu bước/kết luận. Có dòng sai (khai triển sai, lập sai phương trình, tính sai, sai công thức) → dùng loại lỗi của dòng sai đó (ALGEBRA_ERROR, CALCULATION_ERROR, FORMULA_ERROR, CONCEPT_ERROR, METHOD_ERROR), KHÔNG dùng INCOMPLETE, và comment không được nói "chưa hoàn thiện/thiếu bước".
 - nextHint: gợi ý tiếp theo đúng cấp độ cho phép (cấp 1: nhắc kiến thức; cấp 2: định hướng; cấp 3: gợi ý phần tiếp theo; cấp 4: lời giải chi tiết).
 - verificationStatus: theo kết quả kiểm chứng.
 

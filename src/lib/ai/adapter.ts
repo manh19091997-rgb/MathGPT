@@ -9,6 +9,7 @@ import {
   type TutorFeedback,
   buildFallbackFeedback,
   ensureExplanationLines,
+  isProofQuestion,
   reconcileFeedback,
 } from "@/lib/ai/feedback";
 import type { VerificationOutcome } from "@/lib/math/verify";
@@ -41,6 +42,7 @@ export interface AnalyzeAnswerContext {
 interface ChatJSONArgs {
   system: string;
   user: string;
+  model?: string;
 }
 
 async function openaiChatJSON<T>(
@@ -51,7 +53,7 @@ async function openaiChatJSON<T>(
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error("Chưa cấu hình OPENAI_API_KEY");
 
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const model = args.model ?? (process.env.OPENAI_MODEL || "gpt-4o-mini");
 
   const TIMEOUT_MS = 20_000;
   const RETRY_HINT =
@@ -234,16 +236,54 @@ function compact(text: string): string {
   return text.toLowerCase().replace(/[\s$]/g, "");
 }
 
+const ANSWER_SEPARATOR = /[;,\n]|\svà\s/;
+const GLUED_BEFORE = /[0-9.\/√^]/;
+const GLUED_AFTER = /[0-9a-z.\/√^+\-*:×(]/;
+
+function standsAlone(
+  segment: string,
+  part: string,
+  checkBefore = true,
+): boolean {
+  for (
+    let i = segment.indexOf(part);
+    i >= 0;
+    i = segment.indexOf(part, i + 1)
+  ) {
+    const before = segment[i - 1] ?? "";
+    const after = segment[i + part.length] ?? "";
+    if (checkBefore && GLUED_BEFORE.test(before)) continue;
+    if (!GLUED_AFTER.test(after)) return true;
+  }
+  return false;
+}
+
 function containsExpectedAnswer(
   lines: readonly string[],
   expectedAnswer: string,
 ): boolean {
-  const work = compact(lines.join("\n"));
+  const segments = lines.flatMap((line) =>
+    line.split(ANSWER_SEPARATOR).map(compact),
+  );
   const parts = expectedAnswer
-    .split(/[;,\n]|\bvà\b/)
-    .map((part) => compact(part.split("=").pop() ?? ""))
+    .split(ANSWER_SEPARATOR)
+    .map(compact)
     .filter(Boolean);
-  return parts.length > 0 && parts.every((part) => work.includes(part));
+  return (
+    parts.length > 0 &&
+    parts.every((part) => {
+      const eq = part.indexOf("=");
+      const name = part.slice(0, eq);
+      const value = part.slice(part.lastIndexOf("=") + 1);
+      return segments.some(
+        (s) =>
+          standsAlone(s, part) ||
+          (eq > 0 &&
+            s.includes(`${name}=`) &&
+            standsAlone(s, `=${value}`, false)),
+      );
+    })
+  );
 }
 
 export async function analyzeAnswerWithAI(
@@ -253,14 +293,19 @@ export async function analyzeAnswerWithAI(
     {
       system: SYSTEM_PROMPT,
       user: buildUserPrompt(context),
+      model: isProofQuestion(context.problemContent)
+        ? process.env.OPENAI_PROOF_MODEL || "gpt-4.1"
+        : undefined,
     },
     aiFeedbackSchema,
     TUTOR_JSON_SCHEMA,
   );
 
   const vagueIncomplete =
-    raw.errorKind === "INCOMPLETE" &&
+    (raw.errorKind === "INCOMPLETE" ||
+      (raw.stepStatus === "PARTIALLY_CORRECT" && raw.errorKind === null)) &&
     !context.verification.definiteError &&
+    !isProofQuestion(context.problemContent) &&
     !CONCRETE_STEP.test(missingStep ?? "") &&
     containsExpectedAnswer(context.lines, context.expectedAnswer);
   const feedback: TutorFeedback = vagueIncomplete

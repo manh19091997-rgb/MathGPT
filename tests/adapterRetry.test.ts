@@ -161,11 +161,87 @@ describe("missingStep — AI chấm thiếu bước phải chỉ ra bước cụ
   it("bài không chứa đáp án đúng → không bỏ nhãn thiếu bước", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(completionResponse(JSON.stringify(incomplete(null)))),
+      vi
+        .fn()
+        .mockResolvedValue(
+          completionResponse(JSON.stringify(incomplete(null))),
+        ),
     );
     const result = await analyzeAnswerWithAI({
       ...makeContext(),
       lines: ["2x + 4 = 10", "2x = 6", "x = 2"],
+    });
+    expect(result.errorKind).toBe("INCOMPLETE");
+  });
+
+  it("đúng một phần nhưng không gọi tên lỗi, bài có đáp án → đúng", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          completionResponse(
+            JSON.stringify({ ...incomplete(null), errorKind: null }),
+          ),
+        ),
+    );
+    const result = await analyzeAnswerWithAI({
+      ...makeContext(),
+      lines: ["2x + 4 = 10", "2x = 6", "Vậy x = 6 : 2 = 3"],
+    });
+    expect(result.stepStatus).toBe("CORRECT");
+  });
+
+  it("đáp án chỉ là tiền tố của biểu thức dài hơn → không hạ thành đúng", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          completionResponse(JSON.stringify(incomplete(null))),
+        ),
+    );
+    const result = await analyzeAnswerWithAI({
+      ...makeContext(),
+      expectedAnswer: "A = 4",
+      lines: ["A = x^2 + 4 - x^2 - 4x", "A = 4 - 4x"],
+    });
+    expect(result.errorKind).toBe("INCOMPLETE");
+  });
+
+  it("bài chứng minh → không hạ thành đúng dù có câu kết luận", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          completionResponse(JSON.stringify(incomplete(null))),
+        ),
+    );
+    const result = await analyzeAnswerWithAI({
+      ...makeContext(),
+      problemContent: "Cho tam giác ABC cân tại A. Chứng minh AM ⊥ BC.",
+      expectedAnswer: "AM ⊥ BC",
+      lines: ["ΔABM = ΔACM (g.c.g)", "Vậy AM ⊥ BC"],
+    });
+    expect(result.errorKind).toBe("INCOMPLETE");
+    const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
+    expect(body.model).toBe("gpt-4.1");
+  });
+
+  it("đổi chỗ giá trị hai ẩn → không hạ thành đúng", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          completionResponse(JSON.stringify(incomplete(null))),
+        ),
+    );
+    const result = await analyzeAnswerWithAI({
+      ...makeContext(),
+      expectedAnswer: "x = 4, y = -3",
+      lines: ["5x = 20", "x = -3, y = 4"],
     });
     expect(result.errorKind).toBe("INCOMPLETE");
   });

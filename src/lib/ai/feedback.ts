@@ -190,13 +190,17 @@ const MISSING_CONCLUSION_COMMENT = {
     "Các bước của em đúng rồi! Em chỉ còn thiếu dòng kết luận — hãy viết rõ nghiệm của phương trình ở cuối bài nhé.",
   word: "Các bước của em đúng rồi! Em còn thiếu câu trả lời cho câu hỏi của đề — hãy viết câu kết luận (Vậy …) ở cuối bài nhé.",
   proof:
-    "Các bước lập luận của em đúng rồi! Em còn thiếu câu kết luận điều phải chứng minh — hãy viết dòng \"Vậy …\" ở cuối bài nhé.",
+    'Các bước lập luận của em đúng rồi! Em còn thiếu câu kết luận điều phải chứng minh — hãy viết dòng "Vậy …" ở cuối bài nhé.',
 };
 
 const PROOF_CONCLUSION_QUESTION =
   "Đề bài yêu cầu em chứng minh điều gì? Em viết câu kết luận đó ở cuối bài nhé.";
 
 const PROOF_CLAIM = /chứng\s+minh(?:\s+rằng)?\s*:?\s*([^.\n]+)/i;
+export function isProofQuestion(questionText: string): boolean {
+  return PROOF_CLAIM.test(questionText);
+}
+
 const CONCLUSION_START = /^\s*(?:vậy|kết\s+luận)\b|\(?\s*đpcm\s*\)?\s*\.?\s*$/i;
 
 function normalizeClaim(text: string): string {
@@ -206,8 +210,8 @@ function normalizeClaim(text: string): string {
     .replace(/\\perp/g, "⊥")
     .replace(/\\parallel|\/\//g, "∥")
     .replace(/\s+/g, "")
-    .replace(/vuônggócvới/g, "⊥")
-    .replace(/songsongvới/g, "∥");
+    .replace(/vuônggóc(?:với)?/g, "⊥")
+    .replace(/songsong(?:với)?/g, "∥");
 }
 
 function provesClaimWithoutConclusion(

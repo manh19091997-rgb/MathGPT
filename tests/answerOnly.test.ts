@@ -310,7 +310,7 @@ describe("applyMissingConclusion — chứng minh thiếu câu kết luận", ()
   });
 
   it("có dòng kết luận → giữ nguyên", () => {
-    for (const last of ["Vậy AM ⊥ BC", "AM ⊥ BC (đpcm)", "Suy ra AM vuông góc với BC"]) {
+    for (const last of ["Vậy AM ⊥ BC", "AM ⊥ BC (đpcm)", "Suy ra AM vuông góc với BC", "Do đó AM vuông góc BC"]) {
       expect(applyMissingConclusion(correct, partial, [...steps, last], q)).toBe(
         correct,
       );
