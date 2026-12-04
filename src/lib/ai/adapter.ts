@@ -230,6 +230,22 @@ function buildUserPrompt(context: AnalyzeAnswerContext): string {
   ].join("\n");
 }
 
+function compact(text: string): string {
+  return text.toLowerCase().replace(/[\s$]/g, "");
+}
+
+function containsExpectedAnswer(
+  lines: readonly string[],
+  expectedAnswer: string,
+): boolean {
+  const work = compact(lines.join("\n"));
+  const parts = expectedAnswer
+    .split(/[;,\n]|\bvà\b/)
+    .map((part) => compact(part.split("=").pop() ?? ""))
+    .filter(Boolean);
+  return parts.length > 0 && parts.every((part) => work.includes(part));
+}
+
 export async function analyzeAnswerWithAI(
   context: AnalyzeAnswerContext,
 ): Promise<TutorFeedback> {
@@ -245,7 +261,8 @@ export async function analyzeAnswerWithAI(
   const vagueIncomplete =
     raw.errorKind === "INCOMPLETE" &&
     !context.verification.definiteError &&
-    !CONCRETE_STEP.test(missingStep ?? "");
+    !CONCRETE_STEP.test(missingStep ?? "") &&
+    containsExpectedAnswer(context.lines, context.expectedAnswer);
   const feedback: TutorFeedback = vagueIncomplete
     ? {
         ...raw,

@@ -164,7 +164,12 @@ export function leaksCalc(reply: string, s: SecretContext): boolean {
     if (!(Number.isFinite(r) && secret.has(String(+Math.abs(r).toFixed(4))))) {
       continue;
     }
-    const resultWritten = /^\s*=/.test(t.slice((m.index ?? 0) + m[0].length));
+    const after = t.slice((m.index ?? 0) + m[0].length);
+    const written = after.match(/^\s*=\s*(-?\d+(?:[.,]\d+)?)/);
+    if (written && Math.abs(parseFloat(written[1].replace(",", ".")) - r) > 1e-9) {
+      continue;
+    }
+    const resultWritten = /^\s*=/.test(after);
     if (!resultWritten && mine.includes(m[0].replace(/\s+/g, ""))) continue;
     return true;
   }

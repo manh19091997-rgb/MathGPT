@@ -468,3 +468,123 @@ export const TOPIC_EVAL_CASES: TutorEvalCase[] = [
     allowedStatus: ["CORRECT", "PARTIALLY_CORRECT"],
   },
 ];
+
+const radical: TutorProblem = {
+  content: "Rút gọn biểu thức: $\\sqrt{18} + \\sqrt{8}$",
+  expectedAnswer: "5√2",
+  referenceSolution: "√18 = 3√2\n√8 = 2√2\n√18 + √8 = 3√2 + 2√2 = 5√2",
+  commonMistakes: "- Cộng các số dưới dấu căn: √18 + √8 = √26",
+};
+
+const linearFunction: TutorProblem = {
+  content: "Cho hàm số y = 2x - 1. Tính giá trị của y khi x = 3.",
+  expectedAnswer: "y = 5",
+  referenceSolution: "Thay x = 3 vào y = 2x - 1: y = 2.3 - 1 = 5\nVậy khi x = 3 thì y = 5",
+  commonMistakes: "- Thay sai giá trị x\n- Quên trừ 1",
+};
+
+const probability: TutorProblem = {
+  content:
+    "Gieo một con xúc xắc cân đối. Tính xác suất để mặt xuất hiện là số chẵn.",
+  expectedAnswer: "1/2",
+  referenceSolution:
+    "Có 6 kết quả có thể: 1, 2, 3, 4, 5, 6\nCó 3 kết quả thuận lợi: 2, 4, 6\nP = 3/6 = 1/2\nVậy xác suất là 1/2",
+  commonMistakes: "- Đếm sai số kết quả có thể\n- Đếm sai số kết quả thuận lợi",
+};
+
+const proof: TutorProblem = {
+  content:
+    "Cho tam giác ABC cân tại A, M là trung điểm của BC. Chứng minh AM vuông góc với BC.",
+  expectedAnswer: "AM ⊥ BC",
+  referenceSolution:
+    "Xét ΔABM và ΔACM có: AB = AC (gt), BM = CM (gt), AM chung\nDo đó ΔABM = ΔACM (c.c.c)\nSuy ra góc AMB = góc AMC\nMà góc AMB + góc AMC = 180°\nNên góc AMB = góc AMC = 90°\nVậy AM ⊥ BC",
+  commonMistakes: "- Ghi sai trường hợp bằng nhau\n- Thiếu căn cứ (gt)",
+};
+
+const proofSteps = [
+  "Xét ΔABM và ΔACM có: AB = AC (gt), BM = CM (gt), AM chung",
+  "Do đó ΔABM = ΔACM (c.c.c)",
+  "Suy ra góc AMB = góc AMC",
+  "Mà góc AMB + góc AMC = 180°",
+  "Nên góc AMB = góc AMC = 90°",
+];
+
+export const MORE_TOPIC_EVAL_CASES: TutorEvalCase[] = [
+  {
+    id: "radical-correct",
+    problem: radical,
+    lines: ["√18 = 3√2", "√8 = 2√2", "√18 + √8 = 3√2 + 2√2 = 5√2"],
+    allowedStatus: ["CORRECT"],
+  },
+  {
+    id: "radical-add-under-root",
+    problem: radical,
+    lines: ["√18 + √8 = √26"],
+    allowedStatus: WRONG,
+    errorLine: 1,
+    allowedErrorKinds: MATH_ERRORS,
+  },
+  {
+    id: "function-correct",
+    problem: linearFunction,
+    lines: ["Thay x = 3 vào y = 2x - 1", "y = 2.3 - 1", "y = 6 - 1 = 5", "Vậy khi x = 3 thì y = 5"],
+    allowedStatus: ["CORRECT"],
+  },
+  {
+    id: "function-calc-error",
+    problem: linearFunction,
+    lines: ["Thay x = 3 vào y = 2x - 1", "y = 2.3 - 1", "y = 6 - 1 = 7", "Vậy khi x = 3 thì y = 7"],
+    allowedStatus: WRONG,
+    errorLine: 3,
+    allowedErrorKinds: MATH_ERRORS,
+  },
+  {
+    id: "probability-correct",
+    problem: probability,
+    lines: [
+      "Có 6 kết quả có thể: 1, 2, 3, 4, 5, 6",
+      "Có 3 kết quả thuận lợi: 2, 4, 6",
+      "P = 3/6 = 1/2",
+      "Vậy xác suất là 1/2",
+    ],
+    allowedStatus: ["CORRECT"],
+  },
+  {
+    id: "probability-wrong-total",
+    problem: probability,
+    lines: [
+      "Có 6 kết quả có thể: 1, 2, 3, 4, 5, 6",
+      "Có 3 kết quả thuận lợi: 2, 4, 6",
+      "P = 3/5",
+      "Vậy xác suất là 3/5",
+    ],
+    allowedStatus: WRONG,
+    errorLine: 3,
+    allowedErrorKinds: MATH_ERRORS,
+  },
+  {
+    id: "proof-correct",
+    problem: proof,
+    lines: [...proofSteps, "Vậy AM ⊥ BC"],
+    allowedStatus: ["CORRECT"],
+  },
+  {
+    id: "proof-wrong-case",
+    problem: proof,
+    lines: [
+      "Xét ΔABM và ΔACM có: AB = AC (gt), BM = CM (gt), AM chung",
+      "Do đó ΔABM = ΔACM (g.c.g)",
+      "Suy ra góc AMB = góc AMC = 90°",
+      "Vậy AM ⊥ BC",
+    ],
+    allowedStatus: WRONG,
+    allowedErrorKinds: [...MATH_ERRORS, "PRESENTATION_ERROR", "INCOMPLETE"],
+  },
+  {
+    id: "proof-no-conclusion",
+    problem: proof,
+    lines: proofSteps,
+    allowedStatus: NOT_DONE,
+    allowedErrorKinds: ["INCOMPLETE"],
+  },
+];

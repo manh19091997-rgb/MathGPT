@@ -158,6 +158,18 @@ describe("missingStep — AI chấm thiếu bước phải chỉ ra bước cụ
     }
   });
 
+  it("bài không chứa đáp án đúng → không bỏ nhãn thiếu bước", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(completionResponse(JSON.stringify(incomplete(null)))),
+    );
+    const result = await analyzeAnswerWithAI({
+      ...makeContext(),
+      lines: ["2x + 4 = 10", "2x = 6", "x = 2"],
+    });
+    expect(result.errorKind).toBe("INCOMPLETE");
+  });
+
   it("nêu bước cụ thể → giữ thiếu bước", async () => {
     for (const step of [
       "Chia hai vế cho 2: x = 3",

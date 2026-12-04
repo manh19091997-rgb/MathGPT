@@ -22,7 +22,7 @@ import {
   saveTutorFeedback,
 } from "@/lib/db/tutor";
 import { saveProgressForStudent } from "@/lib/db/submissions";
-import { stripAnswerLeak } from "@/lib/ai/leakGuard";
+import { dropLeakingSentences, stripAnswerLeak } from "@/lib/ai/leakGuard";
 import { analyzeAnswerText } from "@/lib/math/verify";
 
 export interface AnalyzeResult {
@@ -118,6 +118,12 @@ export async function analyzeStudentAnswer(
       studentLines: lines.join("\n"),
     },
   );
+  feedback = dropLeakingSentences(feedback, {
+    expectedAnswer: context.expectedAnswer,
+    referenceSolution: context.referenceSolution,
+    problem: context.problemContent,
+    studentWork: lines,
+  });
 
   const saveResult = await saveP;
   if (saveResult === "already_submitted") {

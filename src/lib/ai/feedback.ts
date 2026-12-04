@@ -189,7 +189,36 @@ const MISSING_CONCLUSION_COMMENT = {
   single:
     "Các bước của em đúng rồi! Em chỉ còn thiếu dòng kết luận — hãy viết rõ nghiệm của phương trình ở cuối bài nhé.",
   word: "Các bước của em đúng rồi! Em còn thiếu câu trả lời cho câu hỏi của đề — hãy viết câu kết luận (Vậy …) ở cuối bài nhé.",
+  proof:
+    "Các bước lập luận của em đúng rồi! Em còn thiếu câu kết luận điều phải chứng minh — hãy viết dòng \"Vậy …\" ở cuối bài nhé.",
 };
+
+const PROOF_CONCLUSION_QUESTION =
+  "Đề bài yêu cầu em chứng minh điều gì? Em viết câu kết luận đó ở cuối bài nhé.";
+
+const PROOF_CLAIM = /chứng\s+minh(?:\s+rằng)?\s*:?\s*([^.\n]+)/i;
+const CONCLUSION_START = /^\s*(?:vậy|kết\s+luận)\b|\(?\s*đpcm\s*\)?\s*\.?\s*$/i;
+
+function normalizeClaim(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/\$/g, "")
+    .replace(/\\perp/g, "⊥")
+    .replace(/\\parallel|\/\//g, "∥")
+    .replace(/\s+/g, "")
+    .replace(/vuônggócvới/g, "⊥")
+    .replace(/songsongvới/g, "∥");
+}
+
+function provesClaimWithoutConclusion(
+  lastLine: string,
+  questionText: string,
+): boolean {
+  const claim = questionText.match(PROOF_CLAIM)?.[1];
+  if (!claim) return false;
+  if (CONCLUSION_START.test(lastLine)) return false;
+  return !normalizeClaim(lastLine).includes(normalizeClaim(claim));
+}
 const MISSING_CONCLUSION_QUESTION =
   "Bài toán có nghiệm là gì? Em viết một câu kết luận ở cuối bài nhé.";
 
@@ -230,6 +259,16 @@ export function applyMissingConclusion(
   if (feedback.stepStatus === "CORRECT" && stopsAtUnknownValue(lines)) {
     return missingConclusion(feedback, MISSING_CONCLUSION_COMMENT.word);
   }
+  if (
+    feedback.stepStatus === "CORRECT" &&
+    provesClaimWithoutConclusion(lastLine, questionText)
+  ) {
+    return missingConclusion(
+      feedback,
+      MISSING_CONCLUSION_COMMENT.proof,
+      PROOF_CONCLUSION_QUESTION,
+    );
+  }
   if (verification.status !== "verified") return feedback;
   if (skipsUnknown(lines, questionText)) {
     return missingConclusion(feedback, THIN_SYSTEM_COMMENT);
@@ -246,6 +285,7 @@ export function applyMissingConclusion(
 function missingConclusion(
   feedback: TutorFeedback,
   comment: string,
+  guidingQuestion = MISSING_CONCLUSION_QUESTION,
 ): TutorFeedback {
   return {
     ...feedback,
@@ -255,7 +295,7 @@ function missingConclusion(
     errorLine: null,
     comment,
     explanation: null,
-    guidingQuestion: MISSING_CONCLUSION_QUESTION,
+    guidingQuestion,
     nextHint: null,
   };
 }

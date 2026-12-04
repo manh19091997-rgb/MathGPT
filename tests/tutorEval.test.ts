@@ -7,6 +7,7 @@ import { leaks, leaksCalc, leaksIntermediate } from "@/lib/ai/leak";
 import { analyzeStudentAnswer } from "@/lib/tutor/analyze";
 
 import {
+  MORE_TOPIC_EVAL_CASES,
   TOPIC_EVAL_CASES,
   TUTOR_EVAL_CASES,
   type TutorEvalCase,
@@ -155,8 +156,12 @@ describe.skipIf(!enabled)("eval gia sư AI (RUN_AI_EVAL=1)", () => {
   it("chấm bộ case có nhãn, ghi báo cáo test-results/", async () => {
     const pool =
       process.env.EVAL_ONLY === "topics"
-        ? TOPIC_EVAL_CASES
-        : [...TUTOR_EVAL_CASES, ...TOPIC_EVAL_CASES].filter((c) =>
+        ? [...TOPIC_EVAL_CASES, ...MORE_TOPIC_EVAL_CASES]
+        : [
+            ...TUTOR_EVAL_CASES,
+            ...TOPIC_EVAL_CASES,
+            ...MORE_TOPIC_EVAL_CASES,
+          ].filter((c) =>
             c.id.startsWith(process.env.EVAL_ONLY ?? ""),
           );
     const cases = Array.from({ length: RUNS }, () => pool).flat();

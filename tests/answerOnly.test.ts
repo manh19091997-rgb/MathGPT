@@ -295,3 +295,25 @@ describe("applyMissingConclusion — hệ nhảy cóc, chưa tìm từng ẩn", 
     ).toBe(correct);
   });
 });
+
+describe("applyMissingConclusion — chứng minh thiếu câu kết luận", () => {
+  const q =
+    "Cho tam giác ABC cân tại A, M là trung điểm của BC. Chứng minh AM vuông góc với BC.";
+  const partial = { ...verified, status: "partial" as const };
+  const correct = makeFeedback({ stepStatus: "CORRECT", comment: "Đúng rồi!" });
+  const steps = ["Do đó ΔABM = ΔACM (c.c.c)", "Nên góc AMB = góc AMC = 90°"];
+
+  it("dừng ở bước suy luận → thiếu kết luận", () => {
+    const result = applyMissingConclusion(correct, partial, steps, q);
+    expect(result.errorKind).toBe("INCOMPLETE");
+    expect(result.comment).toMatch(/chứng minh/);
+  });
+
+  it("có dòng kết luận → giữ nguyên", () => {
+    for (const last of ["Vậy AM ⊥ BC", "AM ⊥ BC (đpcm)", "Suy ra AM vuông góc với BC"]) {
+      expect(applyMissingConclusion(correct, partial, [...steps, last], q)).toBe(
+        correct,
+      );
+    }
+  });
+});

@@ -1,5 +1,14 @@
 import type { TutorFeedback } from "@/lib/ai/feedback";
-import { hasNum, hasSignedNum, numsIn, signedNumsIn } from "@/lib/ai/leak";
+import {
+  hasNum,
+  hasSignedNum,
+  leaks,
+  leaksCalc,
+  leaksIntermediate,
+  numsIn,
+  signedNumsIn,
+  type SecretContext,
+} from "@/lib/ai/leak";
 
 const EXPR_PATTERN =
   /([A-Za-z0-9]+(?:\s*[+\-*/^]\s*[A-Za-z0-9.]+)*)\s*=\s*(-?[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)/g;
@@ -69,5 +78,42 @@ export function stripAnswerLeak(
     guidingQuestion: clean(feedback.guidingQuestion),
     errorLocation: clean(feedback.errorLocation),
     nextHint: clean(feedback.nextHint),
+  };
+}
+
+const SENTENCE_BREAK = /(?<=[.!?…])\s+/;
+
+const LEAK_FALLBACK_COMMENT =
+  "Bài làm của em còn chỗ chưa đúng — em xem lại từng bước nhé.";
+
+export function dropLeakingSentences(
+  feedback: TutorFeedback,
+  secret: SecretContext,
+): TutorFeedback {
+  if (feedback.stepStatus === "CORRECT") return feedback;
+  const leaking = (sentence: string): boolean =>
+    leaks(sentence, secret) ||
+    leaksCalc(sentence, secret) ||
+    leaksIntermediate(sentence, secret);
+  const keep = (text: string | null): string | null => {
+    if (text === null) return null;
+    const lines = text
+      .split("\n")
+      .map((line) =>
+        line
+          .split(SENTENCE_BREAK)
+          .filter((sentence) => !leaking(sentence))
+          .join(" ")
+          .trim(),
+      )
+      .filter(Boolean);
+    return lines.length ? lines.join("\n") : null;
+  };
+  return {
+    ...feedback,
+    comment: keep(feedback.comment) ?? LEAK_FALLBACK_COMMENT,
+    explanation: keep(feedback.explanation),
+    guidingQuestion: keep(feedback.guidingQuestion),
+    nextHint: keep(feedback.nextHint),
   };
 }

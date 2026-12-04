@@ -93,6 +93,17 @@ describe("leaks — số đáp án là bí mật dù có nằm trong đề bài"
       }),
     ).toBe(false);
   });
+
+  it("leaksCalc: nhắc lại phép tính sai của học sinh không lộ, ghi kết quả đúng thì lộ", () => {
+    const ctx = {
+      expectedAnswer: "y = 5",
+      referenceSolution: "y = 2.3 - 1 = 5",
+      problem: "Cho hàm số y = 2x - 1. Tính y khi x = 3.",
+      studentWork: ["y = 2.3 - 1", "y = 6 - 1 = 7"],
+    };
+    expect(leaksCalc("Em viết y = 6 - 1 = 7.", ctx)).toBe(false);
+    expect(leaksCalc("Thực ra 6 - 1 = 5.", ctx)).toBe(true);
+  });
 });
 
 describe("leaksIntermediate — chặn kết quả trung gian chưa có trong bài làm", () => {
