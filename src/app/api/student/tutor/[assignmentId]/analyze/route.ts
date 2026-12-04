@@ -1,4 +1,4 @@
-import { clientKey, jsonError, jsonOk } from "@/lib/api";
+import { clientKey, jsonError, jsonOk, serverTimer } from "@/lib/api";
 import { getCurrentStudent } from "@/lib/auth/studentSession";
 import { rateLimit } from "@/lib/rateLimit";
 import { analyzeStudentAnswer } from "@/lib/tutor/analyze";
@@ -8,12 +8,18 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ assignmentId: string }> },
 ) {
+  const timer = serverTimer();
   const student = await getCurrentStudent();
+  timer.mark("session");
   if (!student) {
     return jsonError(401, "unauthorized", "Vui lòng tham gia lớp trước.");
   }
 
-  const limit = rateLimit(clientKey(request, `tutor-${student.memberId}`), 20, 60 * 1000);
+  const limit = rateLimit(
+    clientKey(request, `tutor-${student.memberId}`),
+    20,
+    60 * 1000,
+  );
   if (!limit.ok) {
     return jsonError(
       429,
@@ -35,10 +41,14 @@ export async function POST(
 
   let result;
   try {
-    result = await analyzeStudentAnswer(student, {
-      assignmentId,
-      answer: parsed.data.answer,
-    });
+    result = await analyzeStudentAnswer(
+      student,
+      {
+        assignmentId,
+        answer: parsed.data.answer,
+      },
+      timer,
+    );
   } catch {
     return jsonError(
       500,
@@ -56,8 +66,10 @@ export async function POST(
     return jsonError(400, result.reason, messages[result.reason]);
   }
 
-  return jsonOk({
+  const response = jsonOk({
     feedback: result.result.feedback,
     aiUsed: result.result.aiUsed,
   });
+  response.headers.set("Server-Timing", timer.header());
+  return response;
 }

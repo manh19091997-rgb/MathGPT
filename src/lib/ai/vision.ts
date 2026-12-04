@@ -3,13 +3,14 @@ import "server-only";
 import { z } from "zod";
 
 import { checkExtracted, checkMathText } from "@/lib/ai/extractCheck";
-import { normalizeExtractedProblem, isJunkAnswer } from "@/lib/ai/extractNormalize";
+import {
+  normalizeExtractedProblem,
+  isJunkAnswer,
+} from "@/lib/ai/extractNormalize";
 import { FORMAT_RULE, FORMAT_JSON } from "@/lib/ai/formatRule";
 import { SOLUTION_SAMPLE } from "@/lib/ai/examples/solutionSample";
-import { repairFormFeeds } from "@/lib/ai/jsonRepair";
-import { verifyFinalAnswer } from "@/lib/math/verify";
-
-
+import { partialJsonString, repairFormFeeds } from "@/lib/ai/jsonRepair";
+import { hasUniqueSolution, verifyFinalAnswer } from "@/lib/math/verify";
 
 export const extractedProblemSchema = z.object({
   content: z.string(),
@@ -37,22 +38,58 @@ export const generatedSolutionSchema = extractedProblemSchema
   .extend({ gradingGuide: z.string() });
 export type GeneratedSolution = z.infer<typeof generatedSolutionSchema>;
 
-
 interface ChatContentPart {
   type: "text" | "image_url";
   text?: string;
   image_url?: { url: string };
 }
 
+async function readStreamedContent(
+  response: Response,
+  onText: (soFar: string) => void,
+): Promise<string | null> {
+  if (!response.body) return null;
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let content = "";
+  let finish: string | null = null;
+  const reader = response.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split("\n");
+    buffer = events.pop() ?? "";
+    for (const event of events) {
+      const payload = event.replace(/^data:\s*/, "").trim();
+      if (!event.startsWith("data:") || payload === "[DONE]") continue;
+      const choice = JSON.parse(payload)?.choices?.[0];
+      finish = choice?.finish_reason ?? finish;
+      const delta = choice?.delta?.content;
+      if (typeof delta === "string" && delta.length > 0) {
+        content += delta;
+        onText(content);
+      }
+    }
+  }
+  return finish === "length" ? null : content;
+}
+
 export async function chatJSON<T>(
-  messages: Array<{ role: "system" | "user"; content: string | ChatContentPart[] }>,
+  messages: Array<{
+    role: "system" | "user";
+    content: string | ChatContentPart[];
+  }>,
   schema: z.ZodType<T>,
   jsonSchema: Record<string, unknown>,
-  opts?: { maxTokens?: number },
+  opts?: { maxTokens?: number; onText?: (soFar: string) => void },
 ): Promise<T> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error("Chưa cấu hình OPENAI_API_KEY");
-  const model = process.env.OPENAI_VISION_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const model =
+    process.env.OPENAI_VISION_MODEL ||
+    process.env.OPENAI_MODEL ||
+    "gpt-4o-mini";
 
   const TIMEOUT_MS = 45_000;
   const RETRY_HINT =
@@ -70,6 +107,7 @@ export async function chatJSON<T>(
         model,
         temperature: 0.2,
         max_tokens: opts?.maxTokens ?? 6000,
+        stream: Boolean(opts?.onText),
         messages: retryHint
           ? [...messages, { role: "user", content: retryHint }]
           : messages,
@@ -85,8 +123,9 @@ export async function chatJSON<T>(
       throw new Error(`Lỗi OpenAI ${response.status}: ${body.slice(0, 200)}`);
     }
 
-    const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
+    const content = opts?.onText
+      ? await readStreamedContent(response, opts.onText)
+      : (await response.json())?.choices?.[0]?.message?.content;
     if (typeof content !== "string" || content.length === 0) {
       throw new Error("__CUT__");
     }
@@ -103,7 +142,8 @@ export async function chatJSON<T>(
   };
 
   const isRetryable = (e: unknown): boolean =>
-    e instanceof Error && (e.message === "__CUT__" || e.name === "TimeoutError");
+    e instanceof Error &&
+    (e.message === "__CUT__" || e.name === "TimeoutError");
 
   try {
     return await callOnce();
@@ -170,7 +210,6 @@ const READ_SOLUTION_JSON_SCHEMA = {
   additionalProperties: false,
 };
 
-
 function imageDataUrl(buffer: Buffer, mimeType: string): string {
   return `data:${mimeType};base64,${buffer.toString("base64")}`;
 }
@@ -181,7 +220,7 @@ export async function readProblemFromImage(
 ): Promise<ExtractedProblem> {
   const system =
     "Bạn là trợ lý giáo viên Toán THCS Việt Nam. NGUYÊN TẮC BẤT BIẾN: nếu ảnh KHÔNG in sẵn lời giải/đáp án thì referenceSolution, expectedAnswer phải để RỖNG (chuỗi rỗng) — TUYỆT ĐỐI tự giải, tự suy ra, hay viết câu mô tả. " +
-    "Đáp án phải là kết quả cụ thể (ví dụ \"x = 5; y = -1\", \"vô nghiệm\"); câu kiểu \"Giá trị của x và y trong hệ phương trình trên\" là SAI, cấm xuất hiện. hasSolution = true CHỈ khi ảnh thực sự thấy in sẵn lời giải hoặc đáp án. " +
+    'Đáp án phải là kết quả cụ thể (ví dụ "x = 5; y = -1", "vô nghiệm"); câu kiểu "Giá trị của x và y trong hệ phương trình trên" là SAI, cấm xuất hiện. hasSolution = true CHỈ khi ảnh thực sự thấy in sẵn lời giải hoặc đáp án. ' +
     "Nhiệm vụ: đọc ảnh đề bài toán (sách giáo khoa, vở, ảnh chụp) thành văn bản rõ ràng. hasSolution=false thì vẫn TẠO gợi ý 4 cấp và commonMistakes (đây là dữ liệu hỗ trợ AI, không phải trích từ ảnh). " +
     "Nếu đề bài có nhiều câu, tách rõ từng câu trong content. Trả về JSON đúng cấu trúc." +
     FORMAT_RULE;
@@ -192,12 +231,18 @@ export async function readProblemFromImage(
     (feedback) =>
       chatJSON(
         [
-          { role: "system", content: feedback ? `${system}\n\n${feedback}` : system },
+          {
+            role: "system",
+            content: feedback ? `${system}\n\n${feedback}` : system,
+          },
           {
             role: "user",
             content: [
               { type: "text", text: user },
-              { type: "image_url", image_url: { url: imageDataUrl(image, mimeType) } },
+              {
+                type: "image_url",
+                image_url: { url: imageDataUrl(image, mimeType) },
+              },
             ],
           },
         ],
@@ -214,7 +259,7 @@ export async function readProblemFromText(
 ): Promise<ExtractedProblem> {
   const system =
     "Bạn là trợ lý giáo viên Toán THCS Việt Nam. NGUYÊN TẮC BẤT BIẾN: nếu văn bản nguồn KHÔNG có sẵn lời giải/đáp án thì referenceSolution, expectedAnswer phải để RỖNG (chuỗi rỗng) — TUYỆT ĐỐI tự giải hay viết câu mô tả. " +
-    "Đáp án phải là kết quả cụ thể (ví dụ \"x = 5; y = -1\", \"vô nghiệm\"); câu kiểu \"Giá trị của x và y trong hệ phương trình trên\" là SAI, cấm. hasSolution = true CHỈ khi nguồn thực sự có in sẵn lời giải/đáp án. " +
+    'Đáp án phải là kết quả cụ thể (ví dụ "x = 5; y = -1", "vô nghiệm"); câu kiểu "Giá trị của x và y trong hệ phương trình trên" là SAI, cấm. hasSolution = true CHỈ khi nguồn thực sự có in sẵn lời giải/đáp án. ' +
     "Nhiệm vụ: đọc văn bản đề bài toán (trích từ PDF) thành văn bản rõ ràng. hasSolution=false vẫn TẠO gợi ý 4 cấp và commonMistakes (dữ liệu hỗ trợ AI). " +
     "Nếu đề bài có nhiều câu, tách rõ từng câu trong content. Trả về JSON đúng cấu trúc." +
     FORMAT_RULE;
@@ -223,8 +268,14 @@ export async function readProblemFromText(
     (feedback) =>
       chatJSON(
         [
-          { role: "system", content: feedback ? `${system}\n\n${feedback}` : system },
-          { role: "user", content: `Văn bản đề bài trích xuất được:\n\n${text}` },
+          {
+            role: "system",
+            content: feedback ? `${system}\n\n${feedback}` : system,
+          },
+          {
+            role: "user",
+            content: `Văn bản đề bài trích xuất được:\n\n${text}`,
+          },
         ],
         extractedProblemSchema,
         PROBLEM_JSON_SCHEMA,
@@ -249,8 +300,14 @@ export async function extractTextFromImage(
       {
         role: "user",
         content: [
-          { type: "text", text: "Hãy trích xuất toàn bộ văn bản trong ảnh này." },
-          { type: "image_url", image_url: { url: imageDataUrl(image, mimeType) } },
+          {
+            type: "text",
+            text: "Hãy trích xuất toàn bộ văn bản trong ảnh này.",
+          },
+          {
+            type: "image_url",
+            image_url: { url: imageDataUrl(image, mimeType) },
+          },
         ],
       },
     ],
@@ -272,7 +329,7 @@ export async function readSolutionFromImage(
 ): Promise<ExtractedSolution> {
   const system =
     "Bạn là trợ lý giáo viên Toán THCS Việt Nam. Nhiệm vụ: đọc ảnh LỜI GIẢI có sẵn và chuyển thành lời giải văn bản chuẩn, mỗi dòng một phép biến đổi. " +
-    "Đáp án phải là kết quả cụ thể (\"x = 5; y = -1\", \"vô nghiệm\"); câu mô tả kiểu \"giá trị của x và y\" là SAI, cấm. " +
+    'Đáp án phải là kết quả cụ thể ("x = 5; y = -1", "vô nghiệm"); câu mô tả kiểu "giá trị của x và y" là SAI, cấm. ' +
     "Giữ nguyên ý tưởng lời giải trong ảnh; chỗ thiếu hãy bổ sung cho đủ. Trả về JSON đúng cấu trúc." +
     FORMAT_RULE;
 
@@ -280,7 +337,10 @@ export async function readSolutionFromImage(
     (feedback) =>
       chatJSON(
         [
-          { role: "system", content: feedback ? `${system}\n\n${feedback}` : system },
+          {
+            role: "system",
+            content: feedback ? `${system}\n\n${feedback}` : system,
+          },
           {
             role: "user",
             content: [
@@ -288,7 +348,10 @@ export async function readSolutionFromImage(
                 type: "text",
                 text: `Đề bài tương ứng: ${problemContent || "(chưa có)"}\n\nHãy đọc ảnh lời giải bên dưới.`,
               },
-              { type: "image_url", image_url: { url: imageDataUrl(image, mimeType) } },
+              {
+                type: "image_url",
+                image_url: { url: imageDataUrl(image, mimeType) },
+              },
             ],
           },
         ],
@@ -326,7 +389,6 @@ async function readWithChecks<T>(
   return result;
 }
 
-
 const coreSchema = z.object({
   expectedAnswer: z.string(),
   referenceSolution: z.string(),
@@ -335,7 +397,12 @@ const coreSchema = z.object({
 const extrasSchema = z.object({
   commonMistakes: z.string(),
   gradingGuide: z.string(),
-  hints: z.object({ 1: z.string(), 2: z.string(), 3: z.string(), 4: z.string() }),
+  hints: z.object({
+    1: z.string(),
+    2: z.string(),
+    3: z.string(),
+    4: z.string(),
+  }),
 });
 
 const EXTRAS_JSON_SCHEMA = {
@@ -345,7 +412,12 @@ const EXTRAS_JSON_SCHEMA = {
     gradingGuide: { type: "string" },
     hints: {
       type: "object",
-      properties: { 1: { type: "string" }, 2: { type: "string" }, 3: { type: "string" }, 4: { type: "string" } },
+      properties: {
+        1: { type: "string" },
+        2: { type: "string" },
+        3: { type: "string" },
+        4: { type: "string" },
+      },
       required: ["1", "2", "3", "4"],
       additionalProperties: false,
     },
@@ -362,17 +434,21 @@ const MERGED_JSON_SCHEMA = {
     referenceSolution: { type: "string" },
     ...EXTRAS_JSON_SCHEMA.properties,
   },
-  required: ["expectedAnswer", "referenceSolution", ...EXTRAS_JSON_SCHEMA.required],
+  required: [
+    "expectedAnswer",
+    "referenceSolution",
+    ...EXTRAS_JSON_SCHEMA.required,
+  ],
   additionalProperties: false,
 };
 
 const coreSystem = (grade: number): string =>
   "Bạn là giáo viên Toán THCS Việt Nam giàu kinh nghiệm. Giải bài Toán dưới đây rồi trả lời giải + đáp án. " +
   "Lời giải viết có cấu trúc, chia thành các mục đánh số (ví dụ: 1. Đổi đơn vị và đặt ẩn, 2. Lập hệ phương trình, 3. Giải hệ phương trình, 4. Kết luận — chọn mục phù hợp với đề); " +
-  "trong mỗi mục nêu rõ việc đặt ẩn, điều kiện (nếu có), rồi trình bày từng bước biến đổi; các dòng dẫn dắt bằng lời (\"Đặt u = …\", \"Cộng hai phương trình:\") được phép; " +
+  'trong mỗi mục nêu rõ việc đặt ẩn, điều kiện (nếu có), rồi trình bày từng bước biến đổi; các dòng dẫn dắt bằng lời ("Đặt u = …", "Cộng hai phương trình:") được phép; ' +
   "giới hạn khoảng 30 dòng, mỗi dòng một việc cụ thể, xuống dòng bằng \\n trong chuỗi JSON. " +
   "Tự thay số kiểm tra, đừng bịa số; kiểm tra nghiệm/điều kiện rồi mới kết luận. " +
-  "Đáp án viết ngắn gọn (\"x = 5; y = -1\", \"vô nghiệm\"). " +
+  'Đáp án viết ngắn gọn ("x = 5; y = -1", "vô nghiệm"). ' +
   "Trả JSON đúng cấu trúc, gọn." +
   gradeRule(grade) +
   FORMAT_RULE +
@@ -381,27 +457,31 @@ const coreSystem = (grade: number): string =>
 
 const extrasSystem =
   "Đề bài và đáp án đã có dưới đây. Viết 3 phần ĐỒNG THỜI, KHÔNG giải lại, KHÔNG đổi đáp án: " +
-  "\"commonMistakes\": 2–3 lỗi học sinh hay mắc với chính đề này; " +
-  "\"gradingGuide\": hướng dẫn chấm; " +
-  "\"hints\": đúng 4 cấp (cấp 1 nhắc kiến thức, cấp 2 định hướng, cấp 3 gợi ý thao tác, cấp 4 lời giải chi tiết) — cấp 1–3 KHÔNG nêu đáp án cuối. " +
+  '"commonMistakes": 2–3 lỗi học sinh hay mắc với chính đề này; ' +
+  '"gradingGuide": hướng dẫn chấm; ' +
+  '"hints": đúng 4 cấp (cấp 1 nhắc kiến thức, cấp 2 định hướng, cấp 3 gợi ý thao tác, cấp 4 lời giải chi tiết) — cấp 1–3 KHÔNG nêu đáp án cuối. ' +
   "Mỗi mục câu đủ chủ vị, ngắn, có dấu tiếng Việt đầy đủ. Trả JSON đúng cấu trúc." +
   FORMAT_JSON;
 
 const mergedSystem = (grade: number): string =>
   coreSystem(grade) +
   "\n\nSAU KHI GIẢI XONG, viết tiếp vào CÙNG JSON 3 phần (KHÔNG giải lại, KHÔNG đổi đáp án vừa giải): " +
-  "\"commonMistakes\": 2–3 lỗi học sinh hay mắc với chính đề này; " +
-  "\"gradingGuide\": hướng dẫn chấm; " +
-  "\"hints\": đúng 4 cấp (cấp 1 nhắc kiến thức, cấp 2 định hướng, cấp 3 gợi ý thao tác, cấp 4 lời giải chi tiết) — cấp 1–3 KHÔNG nêu đáp án cuối. " +
+  '"commonMistakes": 2–3 lỗi học sinh hay mắc với chính đề này; ' +
+  '"gradingGuide": hướng dẫn chấm; ' +
+  '"hints": đúng 4 cấp (cấp 1 nhắc kiến thức, cấp 2 định hướng, cấp 3 gợi ý thao tác, cấp 4 lời giải chi tiết) — cấp 1–3 KHÔNG nêu đáp án cuối. ' +
   "Mỗi mục câu đủ chủ vị, ngắn, có dấu tiếng Việt đầy đủ." +
   FORMAT_JSON;
 
-const VI = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+const VI =
+  /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
 function unaccented(extras: z.infer<typeof extrasSchema>): boolean {
-  const t = [extras.commonMistakes, extras.gradingGuide, Object.values(extras.hints).join(" ")].join(" ");
+  const t = [
+    extras.commonMistakes,
+    extras.gradingGuide,
+    Object.values(extras.hints).join(" "),
+  ].join(" ");
   return t.length > 30 && !VI.test(t);
 }
-
 
 function solutionFromDetail(detail: string): string | null {
   const m = /(?:Đáp án đúng là|nghiệm đúng là)\s*(.+)$/.exec(detail);
@@ -419,7 +499,17 @@ function finalizeAnswer(draft: GeneratedSolution): void {
       `Đáp án "${draft.expectedAnswer.slice(0, 60)}" không phải kết quả cụ thể — bấm Làm lại.`,
     );
   }
-  if (!/\d/.test(draft.expectedAnswer)) return;
+  if (!/\d/.test(draft.expectedAnswer)) {
+    if (
+      /vô\s*(?:số\s*)?nghiệm/i.test(draft.expectedAnswer) &&
+      hasUniqueSolution(draft.content)
+    ) {
+      throw new Error(
+        `Đáp án "${draft.expectedAnswer.slice(0, 60)}" sai: bài có nghiệm duy nhất — bấm Làm lại.`,
+      );
+    }
+    return;
+  }
 
   const check = verifyFinalAnswer({
     questionText: draft.content,
@@ -466,11 +556,19 @@ async function askExtras(
   return extras;
 }
 
-export async function generateSolutionDraft(input: {
-  content: string;
-  grade?: number;
-  topic?: string;
-}): Promise<GeneratedSolution> {
+export type SolutionPartial = Pick<
+  GeneratedSolution,
+  "expectedAnswer" | "referenceSolution"
+>;
+
+export async function generateSolutionDraft(
+  input: {
+    content: string;
+    grade?: number;
+    topic?: string;
+  },
+  onPartial?: (partial: SolutionPartial) => void,
+): Promise<GeneratedSolution> {
   const grade = input.grade ?? 9;
   const user = `Đề bài: ${input.content}${input.topic ? `\nChủ đề: ${input.topic}` : ""}`;
 
@@ -481,6 +579,13 @@ export async function generateSolutionDraft(input: {
     ],
     mergedSolutionSchema,
     MERGED_JSON_SCHEMA,
+    onPartial && {
+      onText: (soFar) =>
+        onPartial({
+          expectedAnswer: partialJsonString(soFar, "expectedAnswer"),
+          referenceSolution: partialJsonString(soFar, "referenceSolution"),
+        }),
+    },
   );
 
   const draft: GeneratedSolution = { ...merged, content: input.content };
@@ -501,5 +606,3 @@ export async function generateSolutionDraft(input: {
   }
   return draft;
 }
-
-

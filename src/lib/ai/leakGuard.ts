@@ -1,5 +1,14 @@
 import type { TutorFeedback } from "@/lib/ai/feedback";
-import { hasNum, hasSignedNum, numsIn, signedNumsIn } from "@/lib/ai/leak";
+import {
+  hasNum,
+  hasSignedNum,
+  leaks,
+  leaksCalc,
+  leaksIntermediate,
+  numsIn,
+  signedNumsIn,
+  type SecretContext,
+} from "@/lib/ai/leak";
 
 const EXPR_PATTERN =
   /([A-Za-z0-9]+(?:\s*[+\-*/^]\s*[A-Za-z0-9.]+)*)\s*=\s*(-?[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)/g;
@@ -21,14 +30,14 @@ export function stripAnswerLeak(
   const norm = (value: string) => value.replace(/\s+/g, "").toLowerCase();
   const allow = norm(allowed);
   const secretNums = secrets
-    ? [
-        ...new Set(numsIn(secrets.expectedAnswer)),
-      ].filter((n) => !hasNum(secrets.studentLines, n))
+    ? [...new Set(numsIn(secrets.expectedAnswer))].filter(
+        (n) => !hasNum(secrets.studentLines, n),
+      )
     : [];
   const signedSecrets = secrets
-    ? [
-        ...new Set(signedNumsIn(secrets.expectedAnswer)),
-      ].filter((n) => !hasSignedNum(secrets.studentLines, n))
+    ? [...new Set(signedNumsIn(secrets.expectedAnswer))].filter(
+        (n) => !hasSignedNum(secrets.studentLines, n),
+      )
     : [];
 
   const cleanStr = (text: string): string => {
@@ -37,17 +46,18 @@ export function stripAnswerLeak(
     );
     for (const n of signedSecrets) {
       out = out.replace(
-        new RegExp(`(?<![\\d.])${n.replace(/\./g, "\\.")}(?!\\d|\\.(?=\\d))`, "g"),
+        new RegExp(
+          `(?<![\\d.])${n.replace(/\./g, "\\.")}(?!\\d|\\.(?=\\d))`,
+          "g",
+        ),
         CUT,
       );
     }
     if (secretNums.length > 0) {
-      out = out.replace(
-        FRAC_PATTERN,
-        (match, a: string, b: string) =>
-          secretNums.includes(String(+(Number(a) / Number(b)).toFixed(4)))
-            ? CUT
-            : match,
+      out = out.replace(FRAC_PATTERN, (match, a: string, b: string) =>
+        secretNums.includes(String(+(Number(a) / Number(b)).toFixed(4)))
+          ? CUT
+          : match,
       );
       for (const n of secretNums) {
         out = out.replace(
@@ -69,5 +79,51 @@ export function stripAnswerLeak(
     guidingQuestion: clean(feedback.guidingQuestion),
     errorLocation: clean(feedback.errorLocation),
     nextHint: clean(feedback.nextHint),
+  };
+}
+
+const SENTENCE_BREAK = /(?<=[.!?…])\s+/;
+
+const LEAK_FALLBACK_COMMENT =
+  "Bài làm của em còn chỗ chưa đúng — em xem lại từng bước nhé.";
+
+export function isLeaking(text: string, secret: SecretContext): boolean {
+  return (
+    leaks(text, secret) ||
+    leaksCalc(text, secret) ||
+    leaksIntermediate(text, secret)
+  );
+}
+
+export function dropLeakingText(
+  text: string,
+  secret: SecretContext,
+): string | null {
+  const lines = text
+    .split("\n")
+    .map((line) =>
+      line
+        .split(SENTENCE_BREAK)
+        .filter((sentence) => !isLeaking(sentence, secret))
+        .join(" ")
+        .trim(),
+    )
+    .filter(Boolean);
+  return lines.length ? lines.join("\n") : null;
+}
+
+export function dropLeakingSentences(
+  feedback: TutorFeedback,
+  secret: SecretContext,
+): TutorFeedback {
+  if (feedback.stepStatus === "CORRECT") return feedback;
+  const keep = (text: string | null): string | null =>
+    text === null ? null : dropLeakingText(text, secret);
+  return {
+    ...feedback,
+    comment: keep(feedback.comment) ?? LEAK_FALLBACK_COMMENT,
+    explanation: keep(feedback.explanation),
+    guidingQuestion: keep(feedback.guidingQuestion),
+    nextHint: keep(feedback.nextHint),
   };
 }

@@ -1,5 +1,8 @@
 import "server-only";
 
+import { after } from "next/server";
+
+import type { ServerTimer } from "@/lib/api";
 import {
   analyzeAnswerWithAI,
   buildFallbackFeedback,
@@ -7,7 +10,10 @@ import {
   reconcileFeedback,
   type TutorFeedback,
 } from "@/lib/ai/adapter";
-import { applyAnswerOnlyFeedback } from "@/lib/ai/feedback";
+import {
+  applyAnswerOnlyFeedback,
+  applyMissingConclusion,
+} from "@/lib/ai/feedback";
 import type { CurrentStudent } from "@/lib/auth/studentSession";
 import {
   countWrongFeedbacks,
@@ -16,9 +22,9 @@ import {
   saveTutorFeedback,
 } from "@/lib/db/tutor";
 import { saveProgressForStudent } from "@/lib/db/submissions";
-import { stripAnswerLeak } from "@/lib/ai/leakGuard";
+import { dropLeakingSentences, stripAnswerLeak } from "@/lib/ai/leakGuard";
 import { analyzeAnswerText } from "@/lib/math/verify";
-
+import { lineFacts } from "@/lib/tutor/facts";
 
 export interface AnalyzeResult {
   feedback: TutorFeedback;
@@ -28,6 +34,7 @@ export interface AnalyzeResult {
 export async function analyzeStudentAnswer(
   student: CurrentStudent,
   input: { assignmentId: string; answer: string },
+  timer?: ServerTimer,
 ): Promise<
   | { ok: true; result: AnalyzeResult }
   | {
@@ -36,6 +43,7 @@ export async function analyzeStudentAnswer(
     }
 > {
   const context = await getTutorContext(student, input.assignmentId);
+  timer?.mark("context");
   if (!context) return { ok: false, reason: "no_context" };
   if (context.submitted) return { ok: false, reason: "already_submitted" };
   if (!context.assignmentOpen) {
@@ -57,16 +65,16 @@ export async function analyzeStudentAnswer(
   const idP = context.submissionId
     ? Promise.resolve(context.submissionId)
     : saveP.then((result) =>
-        result === "ok"
-          ? getSubmissionId(student, input.assignmentId)
-          : null,
+        result === "ok" ? getSubmissionId(student, input.assignmentId) : null,
       );
 
-  const errorRepeatCount = errorLine
-    ? await idP.then((id) =>
-        id ? countWrongFeedbacks(id, errorLine).catch(() => 0) : 0,
-      )
-    : 0;
+  const errorRepeatCount =
+    errorLine && context.submissionId
+      ? await countWrongFeedbacks(context.submissionId, errorLine).catch(
+          () => 0,
+        )
+      : 0;
+  timer?.mark("count");
 
   let feedback: TutorFeedback;
   let aiUsed = false;
@@ -85,6 +93,7 @@ export async function analyzeStudentAnswer(
         errorRepeatCount,
         maxHintLevel: Math.min(context.maxHintLevel, 3),
         referenceMaterials: context.referenceMaterials,
+        lineFacts: lineFacts(lines, context.problemContent),
       });
       aiUsed = true;
     } catch {
@@ -93,9 +102,16 @@ export async function analyzeStudentAnswer(
   } else {
     feedback = buildFallbackFeedback(verification, errorLine);
   }
+  timer?.mark("ai");
 
   feedback = reconcileFeedback(feedback, verification);
   feedback = applyAnswerOnlyFeedback(feedback, verification, lines);
+  feedback = applyMissingConclusion(
+    feedback,
+    verification,
+    lines,
+    context.problemContent,
+  );
   feedback = stripAnswerLeak(
     feedback,
     [context.problemContent, ...lines].join("\n"),
@@ -104,6 +120,12 @@ export async function analyzeStudentAnswer(
       studentLines: lines.join("\n"),
     },
   );
+  feedback = dropLeakingSentences(feedback, {
+    expectedAnswer: context.expectedAnswer,
+    referenceSolution: context.referenceSolution,
+    problem: context.problemContent,
+    studentWork: lines,
+  });
 
   const saveResult = await saveP;
   if (saveResult === "already_submitted") {
@@ -114,14 +136,19 @@ export async function analyzeStudentAnswer(
   }
 
   const submissionId = await idP;
+  timer?.mark("save");
   if (!submissionId) return { ok: false, reason: "no_context" };
 
-  await saveTutorFeedback({
-    submissionId,
-    kind: "step_analysis",
-    feedback,
-    aiUsed,
-  });
+  const savedFeedback = feedback;
+  after(() =>
+    saveTutorFeedback({
+      submissionId,
+      kind: "step_analysis",
+      feedback: savedFeedback,
+      aiUsed,
+      answer: input.answer,
+    }),
+  );
 
   return { ok: true, result: { feedback, aiUsed } };
 }
@@ -167,26 +194,32 @@ export async function requestHint(
       ? content
       : "Giáo viên chưa soạn gợi ý cho cấp này. Em thử tự suy nghĩ thêm nhé!";
 
-  const submissionId = await getSubmissionId(student, input.assignmentId);
+  const submissionId = context.submissionId;
 
-  await saveTutorFeedback({
-    submissionId,
-    kind: "hint",
-    feedback: {
-      stepStatus: "NOT_VERIFIED",
-      errorKind: null,
-      comment: `Học sinh xin gợi ý cấp ${input.level}.`,
-      errorLocation: null,
-      explanation: null,
-      guidingQuestion: null,
-      nextHint: hintContent,
-      verificationStatus: "unverified",
-    },
-    hintLevelUsed: input.level,
-  }).catch(() => {});
+  after(() =>
+    saveTutorFeedback({
+      submissionId,
+      kind: "hint",
+      feedback: {
+        stepStatus: "NOT_VERIFIED",
+        errorKind: null,
+        comment: `Học sinh xin gợi ý cấp ${input.level}.`,
+        errorLocation: null,
+        explanation: null,
+        guidingQuestion: null,
+        nextHint: hintContent,
+        verificationStatus: "unverified",
+      },
+      hintLevelUsed: input.level,
+    }).catch(() => {}),
+  );
 
   return {
     ok: true,
-    hint: { level: input.level, content: hintContent, teacherAuthored: Boolean(content) },
+    hint: {
+      level: input.level,
+      content: hintContent,
+      teacherAuthored: Boolean(content),
+    },
   };
 }

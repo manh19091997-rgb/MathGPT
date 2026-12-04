@@ -15,7 +15,17 @@ import {
   substituteAndCheck,
   makeRational,
 } from "@/lib/math/parser";
-import { verifyAnswerLine, verifySolution, verifyFinalAnswer, solveEquationText, firstWrongLine, verificationNotes, analyzeAnswerText } from "@/lib/math/verify";
+import {
+  verifyAnswerLine,
+  verifySolution,
+  verifyFinalAnswer,
+  solveEquationText,
+  firstWrongLine,
+  verificationNotes,
+  analyzeAnswerText,
+  finalAnswerStated,
+  hasUniqueSolution,
+} from "@/lib/math/verify";
 
 /**
  * Kiểm thử MathVerificationService — Phần VIII (đặc tả):
@@ -129,12 +139,18 @@ describe("Kiểm tra bước giải (verifySolution)", () => {
   });
 
   it("kiểm tra thay nghiệm", () => {
-    expect(verifySolution({ content: "x = 5", questionText: question }).status).toBe("verified");
-    expect(verifySolution({ content: "x = 4", questionText: question }).status).toBe("unverified");
+    expect(
+      verifySolution({ content: "x = 5", questionText: question }).status,
+    ).toBe("verified");
+    expect(
+      verifySolution({ content: "x = 4", questionText: question }).status,
+    ).toBe("unverified");
   });
 
   it("phát hiện sai phép tính", () => {
-    expect(verifySolution({ content: "20 - 5 = 16" }).status).toBe("unverified");
+    expect(verifySolution({ content: "20 - 5 = 16" }).status).toBe(
+      "unverified",
+    );
     expect(verifySolution({ content: "20 - 5 = 15" }).status).toBe("verified");
   });
 
@@ -144,8 +160,14 @@ describe("Kiểm tra bước giải (verifySolution)", () => {
   });
 
   it("kiểm tra đáp số cuối", () => {
-    expect(verifyFinalAnswer({ questionText: question, finalAnswer: "x = 5" }).status).toBe("verified");
-    expect(verifyFinalAnswer({ questionText: question, finalAnswer: "x = 6" }).status).toBe("unverified");
+    expect(
+      verifyFinalAnswer({ questionText: question, finalAnswer: "x = 5" })
+        .status,
+    ).toBe("verified");
+    expect(
+      verifyFinalAnswer({ questionText: question, finalAnswer: "x = 6" })
+        .status,
+    ).toBe("unverified");
   });
 
   it("chấp nhận ký hiệu TƯƠNG ĐƯƠNG (20 + (-5)) — không chấm oan", () => {
@@ -218,30 +240,45 @@ describe("Bộ case A–H của ref (YÊU CẦU SỬA LỖI LÕI TOÁN)", () => 
   const original = "2(m+3-2y)-3y=m";
 
   it("A. nhận diện đúng biểu thức phân phối hợp lệ (chưa đủ cơ sở kết luận)", () => {
-    const r = verifySolution({ content: original, questionText: "Bài toán lời văn." });
+    const r = verifySolution({
+      content: original,
+      questionText: "Bài toán lời văn.",
+    });
     expect(r.status).toBe("partial");
     expect(r.definiteError).toBe(false);
   });
 
   it("B. phát hiện SAI nhân phân phối: 2m+3-2y=m", () => {
-    const r = verifySolution({ content: "2m+3-2y=m", previousContent: original });
+    const r = verifySolution({
+      content: "2m+3-2y=m",
+      previousContent: original,
+    });
     expect(r.status).toBe("unverified");
     expect(r.definiteError).toBe(true);
     expect(r.detail).toContain("KHÔNG giữ nguyên nghiệm");
   });
 
   it("C. phát hiện SAI hệ số của y: 2m+6-2y=m", () => {
-    const r = verifySolution({ content: "2m+6-2y=m", previousContent: original });
+    const r = verifySolution({
+      content: "2m+6-2y=m",
+      previousContent: original,
+    });
     expect(r.definiteError).toBe(true);
   });
 
   it("D. XÁC NHẬN đúng nhưng chưa gộp: 2m+6-4y-3y=m", () => {
-    const r = verifySolution({ content: "2m+6-4y-3y=m", previousContent: original });
+    const r = verifySolution({
+      content: "2m+6-4y-3y=m",
+      previousContent: original,
+    });
     expect(r.status).toBe("verified");
   });
 
   it("E. XÁC NHẬN tương đương đã thu gọn: 2m+6-7y=m", () => {
-    const r = verifySolution({ content: "2m+6-7y=m", previousContent: original });
+    const r = verifySolution({
+      content: "2m+6-7y=m",
+      previousContent: original,
+    });
     expect(r.status).toBe("verified");
   });
 
@@ -256,12 +293,18 @@ describe("Bộ case A–H của ref (YÊU CẦU SỬA LỖI LÕI TOÁN)", () => 
 
   it("G. đúng giá trị nhưng ĐẢO VỊ TRÍ x/y → phát hiện, không khen hoàn thành", () => {
     const q = "Hai tổ sản xuất: x + y = 600, 1,1x + 1,2y = 685";
-    const swapped = verifyFinalAnswer({ questionText: q, finalAnswer: "x = 250; y = 350" });
+    const swapped = verifyFinalAnswer({
+      questionText: q,
+      finalAnswer: "x = 250; y = 350",
+    });
     expect(swapped.status).toBe("unverified");
     expect(swapped.definiteError).toBe(true);
     expect(swapped.detail).toContain("ĐẢO VỊ TRÍ");
 
-    const correct = verifyFinalAnswer({ questionText: q, finalAnswer: "x = 350; y = 250" });
+    const correct = verifyFinalAnswer({
+      questionText: q,
+      finalAnswer: "x = 350; y = 250",
+    });
     expect(correct.status).toBe("verified");
     expect(correct.definiteError).toBe(false);
   });
@@ -295,7 +338,9 @@ describe("Đáp án tự do và điều kiện nghiệm (ref)", () => {
   });
 
   it("điều kiện nghiệm: nguyên, dương, khoảng", () => {
-    expect(meetsConditions(makeRational(5), { integer: true, positive: true })).toBe(true);
+    expect(
+      meetsConditions(makeRational(5), { integer: true, positive: true }),
+    ).toBe(true);
     expect(meetsConditions(makeRational(-3), { positive: true })).toBe(false);
     expect(meetsConditions(makeRational(5, 2), { integer: true })).toBe(false);
     expect(meetsConditions(makeRational(7), { min: 0, max: 9 })).toBe(true);
@@ -327,7 +372,9 @@ describe("Cờ definiteError — chốt chặn không string-match", () => {
   });
 
   it("phép tính đúng → definiteError false", () => {
-    expect(verifySolution({ content: "20 - 5 = 15" }).definiteError).toBe(false);
+    expect(verifySolution({ content: "20 - 5 = 15" }).definiteError).toBe(
+      false,
+    );
   });
 
   it("bước biến đổi sai → definiteError true", () => {
@@ -340,7 +387,9 @@ describe("Cờ definiteError — chốt chặn không string-match", () => {
   });
 
   it("thiếu cơ sở → definiteError false (không kết luận oan)", () => {
-    expect(verifySolution({ content: "Ta thấy vế trái là 3x" }).definiteError).toBe(false);
+    expect(
+      verifySolution({ content: "Ta thấy vế trái là 3x" }).definiteError,
+    ).toBe(false);
   });
 });
 
@@ -371,7 +420,10 @@ describe("verifyAnswerLine — chốt bài (Phase B)", () => {
 
   it("hệ 2 ẩn: đáp án đảo vị trí → definiteError với chỉ dẫn", () => {
     const sys = "Hai tổ sản xuất: x + y = 600, 1,1x + 1,2y = 685";
-    const r = verifyAnswerLine({ content: "x = 250; y = 350", questionText: sys });
+    const r = verifyAnswerLine({
+      content: "x = 250; y = 350",
+      questionText: sys,
+    });
     expect(r.definiteError).toBe(true);
     expect(r.detail).toContain("ĐẢO VỊ TRÍ");
   });
@@ -386,8 +438,12 @@ describe("Chuỗi dấu đáp án — -5 / +-5 / -+5 đều là -5", () => {
   });
 
   it("đáp án có tên biến: -+5 không bị đọc thành +5", () => {
-    expect(rToString(parseAnswerValues("x = -+5", ["x"])!.values.x!)).toBe("-5");
-    expect(rToString(parseAnswerValues("x = +-5", ["x"])!.values.x!)).toBe("-5");
+    expect(rToString(parseAnswerValues("x = -+5", ["x"])!.values.x!)).toBe(
+      "-5",
+    );
+    expect(rToString(parseAnswerValues("x = +-5", ["x"])!.values.x!)).toBe(
+      "-5",
+    );
     expect(rToString(parseAnswerValues("x = ++5", ["x"])!.values.x!)).toBe("5");
   });
 
@@ -399,8 +455,12 @@ describe("Chuỗi dấu đáp án — -5 / +-5 / -+5 đều là -5", () => {
 
   it("verifyFinalAnswer chấp nhận -+5 / +-5", () => {
     const q = "Giải phương trình x + 3 = -2";
-    expect(verifyFinalAnswer({ questionText: q, finalAnswer: "-+5" }).status).toBe("verified");
-    expect(verifyFinalAnswer({ questionText: q, finalAnswer: "+-5" }).status).toBe("verified");
+    expect(
+      verifyFinalAnswer({ questionText: q, finalAnswer: "-+5" }).status,
+    ).toBe("verified");
+    expect(
+      verifyFinalAnswer({ questionText: q, finalAnswer: "+-5" }).status,
+    ).toBe("verified");
   });
 });
 
@@ -408,13 +468,21 @@ describe("Hệ 2 ẩn — bước khử ẩn không bị chấm oan", () => {
   const sys = "Hai phương trình x + 4y = 6 và x + 3y = 5";
 
   it("bước khử ẩn hợp lệ (y = 1) → verified, không definiteError", () => {
-    const r = verifySolution({ content: "y = 1", questionText: sys, previousContent: "x + 4y = 6" });
+    const r = verifySolution({
+      content: "y = 1",
+      questionText: sys,
+      previousContent: "x + 4y = 6",
+    });
     expect(r.status).toBe("verified");
     expect(r.definiteError).toBe(false);
   });
 
   it("bước sai (y = 99) → definiteError", () => {
-    const r = verifySolution({ content: "y = 99", questionText: sys, previousContent: "x + 4y = 6" });
+    const r = verifySolution({
+      content: "y = 99",
+      questionText: sys,
+      previousContent: "x + 4y = 6",
+    });
     expect(r.definiteError).toBe(true);
   });
 
@@ -456,7 +524,10 @@ describe("verificationNotes — dòng sự thật cho prompt chat", () => {
   const q = "Giải phương trình: 3x + 5 = 20";
 
   it("chỉ nêu bước có kết luận chắc chắn — đúng/sai, bỏ phần chưa kiểm chứng", () => {
-    const notes = verificationNotes(["3x = 20 - 5", "Ta thấy vế trái là 3x", "x = 99"], q);
+    const notes = verificationNotes(
+      ["3x = 20 - 5", "Ta thấy vế trái là 3x", "x = 99"],
+      q,
+    );
     expect(notes).toHaveLength(2);
     expect(notes[0]).toContain("Dòng 1: ĐÚNG");
     expect(notes[1]).toContain("Dòng 3: SAI");
@@ -512,5 +583,181 @@ describe("analyzeAnswerText — tách dòng bài làm, chỉ ra dòng sai", () =
       isFinalLine: false,
     });
     expect(mid.definiteError).toBe(false);
+  });
+});
+
+describe("parseAnswerValues — vế phải còn phép tính không phải đáp án", () => {
+  it("x = 7 + y không bị đọc thành x = 7", () => {
+    const r = parseAnswerValues("x = 7 + y", ["x", "y"]);
+    expect(r?.values.x).toBeUndefined();
+  });
+
+  it("chuỗi x = 7 - 3 = 4 lấy giá trị cuối", () => {
+    const r = parseAnswerValues("x = 7 - 3 = 4", ["x"]);
+    expect(r?.values.x && rToString(r.values.x)).toBe("4");
+  });
+
+  it("x = 25/3 + 1 không bị cắt thành x = 2 hay x = 25/3", () => {
+    const r = parseAnswerValues("x = 25/3 + 1", ["x"]);
+    expect(r?.values.x).toBeUndefined();
+  });
+
+  it("đáp án thường vẫn đọc đúng", () => {
+    const r = parseAnswerValues("x = 4, y = -3 (thỏa mãn)", ["x", "y"]);
+    expect(rToString(r!.values.x)).toBe("4");
+    expect(rToString(r!.values.y)).toBe("-3");
+    expect(rToString(parseAnswerValues("x = 25/3", ["x"])!.values.x)).toBe(
+      "25/3",
+    );
+  });
+
+  it("hệ giải bằng phép thế → không bị phán sai", () => {
+    const sys =
+      "Giải hệ: $$\\begin{cases} 3x + 2y = 6 \\\\ 2x - 2y = 14 \\end{cases}$$";
+    const out = analyzeAnswerText(
+      "x = 7 + y\n3(7 + y) + 2y = 6\n21 + 5y = 6\n5y = -15\ny = -3\nx = 7 - 3 = 4",
+      sys,
+    );
+    expect(out.errorLine).toBeNull();
+    expect(out.verification.definiteError).toBe(false);
+  });
+
+  it("chuỗi tính sai ở cuối vẫn bị bắt", () => {
+    const sys =
+      "Giải hệ: $$\\begin{cases} 3x + 2y = 6 \\\\ 2x - 2y = 14 \\end{cases}$$";
+    const out = analyzeAnswerText("5y = -15\ny = -3\nx = 7 - 3 = 5", sys);
+    expect(out.verification.definiteError).toBe(true);
+  });
+});
+
+describe("Bài toán đố tự lập hệ — dòng 2 ẩn không bị phán oan", () => {
+  const q = "Tổng của hai số là 10, hiệu của chúng là 4. Tìm hai số đó.";
+
+  it("liệt kê phương trình thứ hai của hệ tự lập → không definiteError", () => {
+    const out = analyzeAnswerText(
+      "Gọi số lớn là a, số bé là b\na + b = 10\na - b = 4\n2a = 14\na = 7\nb = 3\nVậy hai số là 7 và 3",
+      q,
+    );
+    expect(out.errorLine).toBeNull();
+    expect(out.verification.definiteError).toBe(false);
+  });
+
+  it("phương trình một ẩn vẫn bắt lỗi chuyển vế", () => {
+    const out = analyzeAnswerText("3x + 5 = 20\n3x = 25", "Tìm x");
+    expect(out.errorLine).toBe("3x = 25");
+  });
+});
+
+describe("finalAnswerStated — dòng cuối có nêu đáp số không", () => {
+  const sys =
+    "Giải hệ: $$\\begin{cases} 3x + 2y = 6 \\\\ 2x - 2y = 14 \\end{cases}$$";
+  const lin = "Giải phương trình: 3x + 5 = 20";
+
+  it("phương trình một ẩn", () => {
+    expect(finalAnswerStated("x = 5", lin)).toBe(true);
+    expect(finalAnswerStated("Vậy phương trình có nghiệm x = 5", lin)).toBe(
+      true,
+    );
+    expect(finalAnswerStated("3x = 15", lin)).toBe(false);
+    expect(finalAnswerStated("x = 15 : 3", lin)).toBe(false);
+  });
+
+  it("hệ phương trình", () => {
+    expect(finalAnswerStated("Vậy x = 4, y = -3", sys)).toBe(true);
+    expect(finalAnswerStated("y = -3", sys)).toBe(false);
+  });
+
+  it("dạng code không giải được → null (để AI xét)", () => {
+    expect(
+      finalAnswerStated(
+        "A = 4",
+        "Rút gọn biểu thức: $A = (x + 2)^2 - x(x + 4)$",
+      ),
+    ).toBeNull();
+    expect(
+      finalAnswerStated("Vậy x = 3", "Giải phương trình: $x^2 - 5x + 6 = 0$"),
+    ).toBeNull();
+    expect(
+      finalAnswerStated(
+        "Vậy số cần tìm là 5",
+        "Tìm một số, biết nhân 3 rồi cộng 5 thì được 20.",
+      ),
+    ).toBeNull();
+    expect(
+      finalAnswerStated(
+        "Vậy BC = 5 cm",
+        "Cho tam giác ABC vuông tại A có AB = 3 cm, AC = 4 cm. Tính BC.",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("hasUniqueSolution — chặn đáp án 'vô nghiệm' sai", () => {
+  it("phương trình bậc nhất / hệ có nghiệm duy nhất", () => {
+    expect(hasUniqueSolution("Giải phương trình: 3x + 5 = 20")).toBe(true);
+    expect(hasUniqueSolution("Hai phương trình x + 4y = 6 và x + 3y = 5")).toBe(
+      true,
+    );
+  });
+
+  it("vô nghiệm thật hoặc không giải được → false", () => {
+    expect(hasUniqueSolution("Giải phương trình: 2x + 1 = 2x + 3")).toBe(false);
+    expect(hasUniqueSolution("Giải phương trình: $x^2 + 1 = 0$")).toBe(false);
+    expect(hasUniqueSolution("Tính BC")).toBe(false);
+  });
+});
+
+describe("cách viết thật của học sinh", () => {
+  it("giải gọn một dòng bằng chuỗi = và chữ 'nên'", () => {
+    const q = "Giải phương trình: 3x + 5 = 20";
+    expect(
+      analyzeAnswerText("3x = 20 - 5 = 15 nên x = 5", q).verification.status,
+    ).toBe("verified");
+    expect(
+      analyzeAnswerText("3x = 20 + 5 = 25 nên x = 5", q).verification
+        .definiteError,
+    ).toBe(true);
+  });
+
+  it("chuỗi = với vế trái là tên (Δ, x1) không bị đọc thành phương trình", () => {
+    const work = [
+      "Δ = 25 - 24 = 1",
+      "x1 = (5 + 1)/2 = 3",
+      "x2 = (5 - 1)/2 = 2",
+      "Vậy phương trình có hai nghiệm x = 2; x = 3",
+    ].join("\n");
+    expect(
+      analyzeAnswerText(work, "Giải phương trình: $x^2 - 5x + 6 = 0$")
+        .verification.definiteError,
+    ).toBe(false);
+  });
+
+  const sys =
+    "Giải hệ phương trình sau bằng phương pháp cộng đại số: 3x + 2y = 6 và 2x - 2y = 14";
+
+  it("tiền tố Bước n: không cản kiểm chứng", () => {
+    const r = analyzeAnswerText(
+      "Bước 1: 3x + 5 = 20\nBước 2: 3x = 25\nBước 3: x = 8.33",
+      "Giải phương trình: $3x + 5 = 20$",
+    );
+    expect(r.verification.definiteError).toBe(true);
+    expect(r.errorLine).toBe("Bước 2: 3x = 25");
+  });
+
+  it("đề là hệ: dòng x = 3 sai nghiệm bị bắt", () => {
+    const r = analyzeAnswerText("3x + 2y = 6\n5x = 20\nx = 3", sys);
+    expect(r.errorLine).toBe("x = 3");
+  });
+
+  it("dấu chấm giữa hai số đọc là phép nhân khi cách đọc thập phân sai", () => {
+    const r = analyzeAnswerText(
+      "2x = 13 - 5\nx = 8 : 2\nx = 2.2",
+      "Giải phương trình: 2x + 5 = 13",
+    );
+    expect(r.verification.definiteError).toBe(false);
+    expect(
+      analyzeAnswerText("2x = 8\nx = 2.5", "Giải phương trình: 2x + 5 = 13")
+        .verification.definiteError,
+    ).toBe(true);
   });
 });

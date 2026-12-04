@@ -17,3 +17,26 @@ export function repairFormFeeds<T>(value: T): T {
   }
   return value;
 }
+
+export function partialJsonString(text: string, key: string): string {
+  const start = text.match(new RegExp(`"${key}"\\s*:\\s*"`));
+  if (!start || start.index === undefined) return "";
+  let raw = "";
+  for (let i = start.index + start[0].length; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') break;
+    if (ch === "\\") {
+      const size = text[i + 1] === "u" ? 6 : 2;
+      if (i + size > text.length) break;
+      raw += text.slice(i, i + size);
+      i += size - 1;
+      continue;
+    }
+    raw += ch;
+  }
+  try {
+    return repairFormFeeds(JSON.parse(`"${raw}"`) as string);
+  } catch {
+    return "";
+  }
+}

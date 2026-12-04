@@ -1,5 +1,3 @@
-
-
 function latex(t: string): string {
   return t
     .replace(
@@ -15,9 +13,8 @@ function latex(t: string): string {
 
 export function norm(t: string): string {
   return latex(t)
-    .replace(
-      /(\d+)[.,\s](?=\d{3}\b)/g,
-      (m, intPart: string) => (intPart === "0" ? m : m.slice(0, -1)),
+    .replace(/(\d+)[.,\s](?=\d{3}\b)/g, (m, intPart: string) =>
+      intPart === "0" ? m : m.slice(0, -1),
     )
     .replace(/(?<=\d),(?=\d)/g, ".")
     .replace(
@@ -25,9 +22,8 @@ export function norm(t: string): string {
       (m, a: string, b: string) =>
         +b ? String(+(Number(a) / Number(b)).toFixed(4)) : m,
     )
-    .replace(
-      /(\d+(?:\.\d+)?)\s*(?:k|nghìn|ngàn)\b/gi,
-      (_, n: string) => String(Math.round(Number(n) * 1000)),
+    .replace(/(\d+(?:\.\d+)?)\s*(?:k|nghìn|ngàn)\b/gi, (_, n: string) =>
+      String(Math.round(Number(n) * 1000)),
     );
 }
 
@@ -76,7 +72,6 @@ function hasWordIn(t: string, w: string): boolean {
   return false;
 }
 
-
 export interface SecretContext {
   expectedAnswer: string;
   referenceSolution?: string;
@@ -109,9 +104,23 @@ export function signedAnswerSecrets(s: SecretContext): string[] {
   );
 }
 
+function assertsNum(text: string, n: string): boolean {
+  return new RegExp(
+    `(?:=|bằng|là)\\s*${n.replace(/\./g, "\\.")}(?!\\d|[.,]\\d)`,
+    "i",
+  ).test(norm(text));
+}
+
 export function leaks(reply: string, s: SecretContext): boolean {
+  const inProblem = new Set(numsIn(s.problem));
   const secrets = answerSecrets(s);
-  if (secrets.some((n) => hasNum(reply, n))) return true;
+  if (
+    secrets.some((n) =>
+      inProblem.has(n) ? assertsNum(reply, n) : hasNum(reply, n),
+    )
+  ) {
+    return true;
+  }
 
   const signedSecrets = signedAnswerSecrets(s);
   if (signedSecrets.some((n) => hasSignedNum(reply, n))) return true;
@@ -160,11 +169,27 @@ export function leaksCalc(reply: string, s: SecretContext): boolean {
     const a = parseFloat(m[1].replace(",", "."));
     const b = parseFloat(m[3].replace(",", "."));
     const r =
-      m[2] === "+" ? a + b : m[2] === "-" ? a - b : m[2] === "*" ? a * b : b === 0 ? NaN : a / b;
+      m[2] === "+"
+        ? a + b
+        : m[2] === "-"
+          ? a - b
+          : m[2] === "*"
+            ? a * b
+            : b === 0
+              ? NaN
+              : a / b;
     if (!(Number.isFinite(r) && secret.has(String(+Math.abs(r).toFixed(4))))) {
       continue;
     }
-    const resultWritten = /^\s*=/.test(t.slice((m.index ?? 0) + m[0].length));
+    const after = t.slice((m.index ?? 0) + m[0].length);
+    const written = after.match(/^\s*=\s*(-?\d+(?:[.,]\d+)?)/);
+    if (
+      written &&
+      Math.abs(parseFloat(written[1].replace(",", ".")) - r) > 1e-9
+    ) {
+      continue;
+    }
+    const resultWritten = /^\s*=/.test(after);
     if (!resultWritten && mine.includes(m[0].replace(/\s+/g, ""))) continue;
     return true;
   }
@@ -179,9 +204,13 @@ export function leaksIntermediate(reply: string, s: SecretContext): boolean {
     .join("\n")
     .replace(/\s+/g, "")
     .toLowerCase();
+  const secretNums = new Set(
+    numsIn(`${s.expectedAnswer ?? ""}\n${s.referenceSolution ?? ""}`),
+  );
   for (const m of reply.matchAll(EXPR_EQ)) {
     const expr = m[0].replace(/\s+/g, "").toLowerCase();
-    if (!allow.includes(expr)) return true;
+    const value = numsIn(m[2])[0] ?? m[2];
+    if (secretNums.has(value) && !allow.includes(expr)) return true;
   }
   return false;
 }

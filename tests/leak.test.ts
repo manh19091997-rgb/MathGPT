@@ -93,6 +93,49 @@ describe("leaks — số đáp án là bí mật dù có nằm trong đề bài"
       }),
     ).toBe(false);
   });
+
+  it("leaksCalc: nhắc lại phép tính sai của học sinh không lộ, ghi kết quả đúng thì lộ", () => {
+    const ctx = {
+      expectedAnswer: "y = 5",
+      referenceSolution: "y = 2.3 - 1 = 5",
+      problem: "Cho hàm số y = 2x - 1. Tính y khi x = 3.",
+      studentWork: ["y = 2.3 - 1", "y = 6 - 1 = 7"],
+    };
+    expect(leaksCalc("Em viết y = 6 - 1 = 7.", ctx)).toBe(false);
+    expect(leaksCalc("Thực ra 6 - 1 = 5.", ctx)).toBe(true);
+  });
+});
+
+describe("số có sẵn trong đề / ví dụ minh hoạ không bị coi là lộ", () => {
+  const linear = {
+    expectedAnswer: "x = 5",
+    referenceSolution: "3x = 20 - 5\n3x = 15\nx = 15 : 3\nx = 5",
+    problem: "Giải phương trình: 3x + 5 = 20",
+    studentWork: [],
+  };
+
+  it("nhắc số 5 của đề thì không lộ, khẳng định x bằng 5 thì lộ", () => {
+    expect(leaks("Em đưa số 5 sang vế phải nhé.", linear)).toBe(false);
+    expect(leaks("Vậy x bằng 5.", linear)).toBe(true);
+    expect(leaks("Nghiệm là 5.", linear)).toBe(true);
+  });
+
+  it("giá gốc 200 000 của đề không phải bí mật", () => {
+    const percent = {
+      expectedAnswer: "170 000 đồng",
+      referenceSolution:
+        "Số tiền được giảm: 200 000 . 15% = 30 000 (đồng)\nGiá sau khi giảm: 200 000 - 30 000 = 170 000 (đồng)",
+      problem: "Một chiếc áo giá 200 000 đồng, được giảm giá 15%.",
+      studentWork: [],
+    };
+    expect(leaks("Em tính 15% của 200,000 đồng trước nhé.", percent)).toBe(false);
+    expect(leaks("Số tiền giảm là 30 000 đồng.", percent)).toBe(true);
+  });
+
+  it("ví dụ đại số không chứa số của lời giải thì không lộ", () => {
+    expect(leaksIntermediate("Ví dụ a = b thì a - b = 0.", linear)).toBe(false);
+    expect(leaksIntermediate("Ta có 20 - 5 = 15.", linear)).toBe(true);
+  });
 });
 
 describe("leaksIntermediate — chặn kết quả trung gian chưa có trong bài làm", () => {

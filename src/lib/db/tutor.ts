@@ -4,7 +4,6 @@ import type { CurrentStudent } from "@/lib/auth/studentSession";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { TutorFeedback } from "@/lib/ai/adapter";
 
-
 export interface TutorContext {
   problemContent: string;
   expectedAnswer: string;
@@ -20,6 +19,7 @@ export interface TutorContext {
   submitted: boolean;
   assignmentOpen: boolean;
   submissionId: string | null;
+  answer: string;
   referenceMaterials: Array<{ filename: string; text: string }>;
 }
 
@@ -40,7 +40,7 @@ export async function getTutorContext(
       .maybeSingle(),
     service
       .from("submissions")
-      .select("id, status")
+      .select("id, status, answer")
       .eq("assignment_id", assignmentId)
       .eq("member_id", student.memberId)
       .eq("attempt_number", 1)
@@ -74,9 +74,11 @@ export async function getTutorContext(
     maxHintLevel: assignment.max_hint_level,
     showSolutionAfterSubmit: assignment.show_solution_after_submit,
     answerOpenAt: assignment.answer_open_at,
-    submitted: submission?.status === "submitted" || submission?.status === "graded",
+    submitted:
+      submission?.status === "submitted" || submission?.status === "graded",
     assignmentOpen: assignment.status !== "closed",
     submissionId: submission?.id ?? null,
+    answer: submission?.answer ?? "",
     referenceMaterials: (assignment.reference_materials ?? []) as Array<{
       filename: string;
       text: string;
@@ -123,6 +125,7 @@ export async function saveTutorFeedback(input: {
   feedback: TutorFeedback;
   hintLevelUsed?: number;
   aiUsed?: boolean;
+  answer?: string;
 }): Promise<void> {
   if (!input.submissionId) return;
   const service = createServiceClient();
@@ -141,6 +144,7 @@ export async function saveTutorFeedback(input: {
     hint_level_used: input.hintLevelUsed ?? null,
     error_line: input.feedback.errorLine ?? null,
     ai_used: input.aiUsed ?? true,
+    answer_snapshot: input.answer ?? null,
   });
 
   if (error) {

@@ -1,4 +1,3 @@
-
 export type TriageKind = "distress" | "inject" | "copy_problem";
 
 const DISTRESS =

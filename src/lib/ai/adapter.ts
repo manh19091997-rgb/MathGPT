@@ -9,11 +9,11 @@ import {
   type TutorFeedback,
   buildFallbackFeedback,
   ensureExplanationLines,
+  isProofQuestion,
   reconcileFeedback,
 } from "@/lib/ai/feedback";
 import type { VerificationOutcome } from "@/lib/math/verify";
 import { stripAnswerLeak } from "@/lib/ai/leakGuard";
-
 
 export {
   TUTOR_STEP_STATUSES,
@@ -24,7 +24,6 @@ export {
   reconcileFeedback,
 };
 export type { TutorFeedback };
-
 
 export interface AnalyzeAnswerContext {
   problemContent: string;
@@ -38,12 +37,13 @@ export interface AnalyzeAnswerContext {
   errorRepeatCount: number;
   maxHintLevel: number;
   referenceMaterials: Array<{ filename: string; text: string }>;
+  lineFacts?: string[];
 }
-
 
 interface ChatJSONArgs {
   system: string;
   user: string;
+  model?: string;
 }
 
 async function openaiChatJSON<T>(
@@ -54,9 +54,9 @@ async function openaiChatJSON<T>(
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error("Chưa cấu hình OPENAI_API_KEY");
 
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const model = args.model ?? (process.env.OPENAI_MODEL || "gpt-4o-mini");
 
-  const TIMEOUT_MS = 45_000;
+  const TIMEOUT_MS = 20_000;
   const RETRY_HINT =
     "Lần trước bạn trả lời không hợp lệ (bị cắt giữa chừng, rỗng hoặc quá chậm). Trả lại JSON NGẮN GỌN nhất nhưng đủ các trường bắt buộc, không diễn giải thừa, đảm bảo đóng đủ ngoặc.";
   const messages = [
@@ -122,23 +122,31 @@ async function openaiChatJSON<T>(
     try {
       return await callOnce(RETRY_HINT);
     } catch (retryError) {
-      if (
-        retryError instanceof Error &&
-        retryError.message === "__CUT__"
-      ) {
+      if (retryError instanceof Error && retryError.message === "__CUT__") {
         throw new Error("AI trả về JSON bị cắt giữa chừng — thử lại sau.");
       }
       if (retryError instanceof Error && retryError.name === "TimeoutError") {
-        throw new Error("AI trả lời quá chậm (hơn 45 giây) — thử lại.");
+        throw new Error("AI trả lời quá chậm (hơn 20 giây) — thử lại.");
       }
       throw retryError;
     }
   }
 }
 
+const aiFeedbackSchema = tutorFeedbackSchema.extend({
+  missingStep: z.string().nullable(),
+});
+
+const CONCRETE_STEP = /[=<>≤≥]|\d|(?<![\p{L}])[a-z](?![\p{L}])/u;
+
 const TUTOR_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
+    missingStep: {
+      type: ["string", "null"],
+      description:
+        "Nội bộ, học sinh không thấy. Bài thiếu bước: ghi CHÍNH XÁC phép biến đổi/câu kết luận còn thiếu (có số hoặc dấu =). Không thiếu: null.",
+    },
     stepStatus: {
       type: "string",
       enum: [...TUTOR_STEP_STATUSES],
@@ -159,6 +167,7 @@ const TUTOR_JSON_SCHEMA: Record<string, unknown> = {
     },
   },
   required: [
+    "missingStep",
     "stepStatus",
     "errorKind",
     "comment",
@@ -171,7 +180,6 @@ const TUTOR_JSON_SCHEMA: Record<string, unknown> = {
   ],
   additionalProperties: false,
 };
-
 
 import { SYSTEM_PROMPT, CHAT_SYSTEM_PROMPT } from "./prompts";
 export { SYSTEM_PROMPT, CHAT_SYSTEM_PROMPT };
@@ -186,7 +194,10 @@ function buildUserPrompt(context: AnalyzeAnswerContext): string {
 
   const materials = context.referenceMaterials
     .slice(0, 10)
-    .map((material) => `--- ${material.filename} ---\n${material.text.slice(0, 3000)}`)
+    .map(
+      (material) =>
+        `--- ${material.filename} ---\n${material.text.slice(0, 3000)}`,
+    )
     .join("\n\n")
     .slice(0, 9000);
 
@@ -199,7 +210,11 @@ function buildUserPrompt(context: AnalyzeAnswerContext): string {
     `HƯỚNG DẪN CHẤM: ${context.gradingGuide || "(chưa có)"}`,
     `CÁC LỖI THƯỜNG GẶP Ở BÀI NÀY: ${context.commonMistakes || "(chưa có)"}`,
     ...(materials
-      ? ["", "TÀI LIỆU THAM KHẢO CỦA GIÁO VIÊN (hãy căn cứ khi nhận xét — thuật ngữ, cách trình bày, phương pháp giáo viên mong đợi):", materials]
+      ? [
+          "",
+          "TÀI LIỆU THAM KHẢO CỦA GIÁO VIÊN (hãy căn cứ khi nhận xét — thuật ngữ, cách trình bày, phương pháp giáo viên mong đợi):",
+          materials,
+        ]
       : []),
     "",
     `BÀI LÀM CỦA EM (${lineCount} dòng):`,
@@ -212,24 +227,107 @@ function buildUserPrompt(context: AnalyzeAnswerContext): string {
       : `CHƯA XÁC ĐỊNH ĐƯỢC DÒNG NÀO CÓ LỖI CHẮC CHẮN — nếu em có nhận ra chỗ sai thì điền errorLine bằng số dòng, ngược lại để null.`,
     `KẾT QUẢ KIỂM CHỨNG TOÁN HỌC (sự thật, không được cãi): ${context.verification.detail}`,
     `Trạng thái kiểm chứng: ${context.verification.status === "verified" ? "ĐÃ XÁC NHẬN BÀI LÀM ĐÚNG" : context.verification.status === "partial" ? "KIỂM CHỨNG MỘT PHẦN" : "CHƯA XÁC NHẬN ĐƯỢC"}`,
+    ...(context.lineFacts?.length
+      ? [
+          "KIỂM TỪNG DÒNG BẰNG MÁY (sự thật, không được cãi — dòng ghi ĐÚNG thì KHÔNG được bắt lỗi dòng đó):",
+          ...context.lineFacts.map((fact) => `  ${fact}`),
+        ]
+      : []),
     `SỐ LẦN DÒNG NÀY ĐÃ BÁO SAI: ${context.errorRepeatCount} (chọn mức gợi ý theo quy tắc ladder ở system prompt)`,
     "",
     `CẤP GỢI Ý ĐƯỢC PHÉP TỐI ĐA: ${hintLabels[context.maxHintLevel] ?? context.maxHintLevel}`,
   ].join("\n");
 }
 
+function compact(text: string): string {
+  return text.toLowerCase().replace(/[\s$]/g, "");
+}
+
+const ANSWER_SEPARATOR = /[;,\n]|\svà\s/;
+const GLUED_BEFORE = /[0-9.\/√^]/;
+const GLUED_AFTER = /[0-9a-z.\/√^+\-*:×(]/;
+
+function standsAlone(
+  segment: string,
+  part: string,
+  checkBefore = true,
+): boolean {
+  for (
+    let i = segment.indexOf(part);
+    i >= 0;
+    i = segment.indexOf(part, i + 1)
+  ) {
+    const before = segment[i - 1] ?? "";
+    const after = segment[i + part.length] ?? "";
+    if (checkBefore && GLUED_BEFORE.test(before)) continue;
+    if (!GLUED_AFTER.test(after)) return true;
+  }
+  return false;
+}
+
+function containsExpectedAnswer(
+  lines: readonly string[],
+  expectedAnswer: string,
+): boolean {
+  const segments = lines.flatMap((line) =>
+    line.split(ANSWER_SEPARATOR).map(compact),
+  );
+  const parts = expectedAnswer
+    .split(ANSWER_SEPARATOR)
+    .map(compact)
+    .filter(Boolean);
+  return (
+    parts.length > 0 &&
+    parts.every((part) => {
+      const eq = part.indexOf("=");
+      const name = part.slice(0, eq);
+      const value = part.slice(part.lastIndexOf("=") + 1);
+      return segments.some(
+        (s) =>
+          standsAlone(s, part) ||
+          (eq > 0 &&
+            s.includes(`${name}=`) &&
+            standsAlone(s, `=${value}`, false)),
+      );
+    })
+  );
+}
 
 export async function analyzeAnswerWithAI(
   context: AnalyzeAnswerContext,
 ): Promise<TutorFeedback> {
-  const feedback = await openaiChatJSON(
+  const { missingStep, ...raw } = await openaiChatJSON(
     {
       system: SYSTEM_PROMPT,
       user: buildUserPrompt(context),
+      model: isProofQuestion(context.problemContent)
+        ? process.env.OPENAI_PROOF_MODEL || "gpt-4.1"
+        : undefined,
     },
-    tutorFeedbackSchema,
+    aiFeedbackSchema,
     TUTOR_JSON_SCHEMA,
   );
+
+  const vagueIncomplete =
+    (raw.errorKind === "INCOMPLETE" ||
+      (raw.stepStatus === "PARTIALLY_CORRECT" && raw.errorKind === null)) &&
+    !context.verification.definiteError &&
+    !isProofQuestion(context.problemContent) &&
+    !CONCRETE_STEP.test(missingStep ?? "") &&
+    containsExpectedAnswer(context.lines, context.expectedAnswer);
+  const feedback: TutorFeedback = vagueIncomplete
+    ? {
+        ...raw,
+        stepStatus: "CORRECT",
+        errorKind: null,
+        errorLocation: null,
+        errorLine: null,
+        explanation: null,
+        guidingQuestion: null,
+        nextHint: null,
+        comment: "Bài làm của em đúng rồi nhé!",
+      }
+    : raw;
 
   const aiLineNumber =
     feedback.errorLine != null &&
@@ -237,9 +335,7 @@ export async function analyzeAnswerWithAI(
     feedback.errorLine <= context.lines.length
       ? feedback.errorLine
       : null;
-  const aiLineContent = aiLineNumber
-    ? context.lines[aiLineNumber - 1]
-    : null;
+  const aiLineContent = aiLineNumber ? context.lines[aiLineNumber - 1] : null;
 
   const verifiedLineContent = context.errorLine;
   const highlightLine = verifiedLineContent
@@ -251,8 +347,7 @@ export async function analyzeAnswerWithAI(
 
   const normalized: TutorFeedback = {
     ...feedback,
-    errorLocation:
-      feedback.stepStatus === "CORRECT" ? null : resolvedLocation,
+    errorLocation: feedback.stepStatus === "CORRECT" ? null : resolvedLocation,
     errorLine: feedback.stepStatus === "CORRECT" ? null : highlightLine,
   };
 
@@ -272,7 +367,6 @@ export function isAIConfigured(): boolean {
   return Boolean(process.env.OPENAI_API_KEY);
 }
 
-
 export interface TutorChatMessage {
   role: "student" | "tutor";
   content: string;
@@ -288,7 +382,9 @@ export interface TutorChatContext {
   referenceMaterials: Array<{ filename: string; text: string }>;
 }
 
-export async function chatWithTutor(context: TutorChatContext): Promise<string> {
+export async function chatWithTutor(
+  context: TutorChatContext,
+): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     return "Thầy/cô AI chưa được kết nối cho mục hỏi đáp này. Em hãy gửi bài làm để nhận xét trước nhé!";
@@ -306,7 +402,10 @@ export async function chatWithTutor(context: TutorChatContext): Promise<string> 
 
   const materials = context.referenceMaterials
     .slice(0, 10)
-    .map((material) => `--- ${material.filename} ---\n${material.text.slice(0, 2500)}`)
+    .map(
+      (material) =>
+        `--- ${material.filename} ---\n${material.text.slice(0, 2500)}`,
+    )
     .join("\n\n")
     .slice(0, 8000);
 
@@ -319,9 +418,7 @@ export async function chatWithTutor(context: TutorChatContext): Promise<string> 
           ...context.internalNotes.map((note) => `[KIỂM] ${note}`),
         ]
       : []),
-    ...(materials
-      ? ["", "TÀI LIỆU THAM KHẢO CỦA GIÁO VIÊN:", materials]
-      : []),
+    ...(materials ? ["", "TÀI LIỆU THAM KHẢO CỦA GIÁO VIÊN:", materials] : []),
     `BÀI LÀM HIỆN TẠI CỦA EM:`,
     ...(context.answerLines.length > 0
       ? context.answerLines.map((line, index) => `  Dòng ${index + 1}: ${line}`)
@@ -331,7 +428,10 @@ export async function chatWithTutor(context: TutorChatContext): Promise<string> 
   const messages = [
     { role: "system" as const, content: system },
     { role: "user" as const, content: `Ngữ cảnh bài làm:\n${contextBlock}` },
-    { role: "assistant" as const, content: "Đã hiểu ngữ cảnh. Tôi sẵn sàng trả lời câu hỏi của em." },
+    {
+      role: "assistant" as const,
+      content: "Đã hiểu ngữ cảnh. Tôi sẵn sàng trả lời câu hỏi của em.",
+    },
     ...context.history.map((item) => ({
       role: item.role === "student" ? "user" : "assistant",
       content: item.content,
@@ -345,19 +445,20 @@ export async function chatWithTutor(context: TutorChatContext): Promise<string> 
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
     },
+    signal: AbortSignal.timeout(20_000),
     body: JSON.stringify({
       model,
       temperature: 0.5,
-      max_tokens: 700,
+      max_tokens: 300,
       messages,
     }),
-  });
+  }).catch(() => null);
 
-  if (!response.ok) {
+  if (!response?.ok) {
     return "Thầy/cô đang bận một chút, em thử hỏi lại sau nhé.";
   }
 
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
   const content = data?.choices?.[0]?.message?.content;
   return typeof content === "string" && content.trim().length > 0
     ? content.trim()
