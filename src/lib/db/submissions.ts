@@ -41,6 +41,7 @@ export async function listAssignmentsForStudent(
     .from("assignments")
     .select("id, name, topic, max_score, status, submissions(status, member_id)")
     .eq("class_id", student.classId)
+    .eq("submissions.member_id", student.memberId)
     .in("status", ["published", "closed"])
     .order("created_at", { ascending: true });
 

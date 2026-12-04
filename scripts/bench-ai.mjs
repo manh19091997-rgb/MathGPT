@@ -33,19 +33,47 @@ async function call(jar, path, body) {
   if (!response.ok) {
     throw new Error(`${path} -> ${response.status} ${JSON.stringify(data)}`);
   }
+  lastTiming = response.headers.get("server-timing") ?? "";
   return data;
+}
+
+let lastTiming = "";
+
+function parseTiming(header) {
+  return Object.fromEntries(
+    header
+      .split(",")
+      .map((part) => /^\s*([\w-]+);dur=(\d+)/.exec(part))
+      .filter(Boolean)
+      .map((m) => [m[1], Number(m[2])]),
+  );
 }
 
 async function timed(jar, path, body) {
   const start = performance.now();
   const data = await call(jar, path, body);
-  return { ms: Math.round(performance.now() - start), data };
+  return {
+    ms: Math.round(performance.now() - start),
+    data,
+    stages: parseTiming(lastTiming),
+  };
 }
 
 function stats(samples) {
   const values = samples.map((s) => s.ms);
   const avg = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
-  return { runs: values, avg };
+  const sorted = [...values].sort((a, b) => a - b);
+  const pick = (q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+  const stageNames = [...new Set(samples.flatMap((s) => Object.keys(s.stages ?? {})))];
+  const stages = Object.fromEntries(
+    stageNames.map((name) => [
+      name,
+      Math.round(
+        samples.reduce((sum, s) => sum + (s.stages?.[name] ?? 0), 0) / samples.length,
+      ),
+    ]),
+  );
+  return { runs: values, avg, p50: pick(0.5), p95: pick(0.95), stages };
 }
 
 function loadEnv() {
@@ -148,12 +176,29 @@ for (let i = 0; i < RUNS; i++) {
   );
 }
 
+const chats = [];
+const history = [];
+for (const message of [
+  "Em chuyển vế 5 sang phải có đúng không ạ?",
+  "Bước tiếp theo em nên làm gì?",
+  "Vì sao phải chia hai vế cho 3?",
+].slice(0, Math.max(1, RUNS))) {
+  const result = await timed(student, `/api/student/tutor/${assignment.id}/chat`, {
+    message,
+    history: history.slice(-12),
+  });
+  history.push({ role: "student", content: message }, { role: "tutor", content: result.data.answer });
+  chats.push(result);
+}
+
 const solutionFields = solutions[0].data.solution;
 console.log(
   JSON.stringify(
     {
       solution: stats(solutions),
       analyze: stats(analyzes),
+      chat: stats(chats),
+      chatAnswers: chats.map((c) => c.data.answer),
       solutionFields: Object.fromEntries(
         Object.entries(solutionFields).map(([k, v]) => [
           k,

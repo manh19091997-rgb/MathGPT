@@ -20,6 +20,7 @@ export interface TutorContext {
   submitted: boolean;
   assignmentOpen: boolean;
   submissionId: string | null;
+  answer: string;
   referenceMaterials: Array<{ filename: string; text: string }>;
 }
 
@@ -40,7 +41,7 @@ export async function getTutorContext(
       .maybeSingle(),
     service
       .from("submissions")
-      .select("id, status")
+      .select("id, status, answer")
       .eq("assignment_id", assignmentId)
       .eq("member_id", student.memberId)
       .eq("attempt_number", 1)
@@ -77,6 +78,7 @@ export async function getTutorContext(
     submitted: submission?.status === "submitted" || submission?.status === "graded",
     assignmentOpen: assignment.status !== "closed",
     submissionId: submission?.id ?? null,
+    answer: submission?.answer ?? "",
     referenceMaterials: (assignment.reference_materials ?? []) as Array<{
       filename: string;
       text: string;

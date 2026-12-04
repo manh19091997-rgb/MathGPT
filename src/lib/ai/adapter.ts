@@ -56,7 +56,7 @@ async function openaiChatJSON<T>(
 
   const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
 
-  const TIMEOUT_MS = 45_000;
+  const TIMEOUT_MS = 20_000;
   const RETRY_HINT =
     "Lần trước bạn trả lời không hợp lệ (bị cắt giữa chừng, rỗng hoặc quá chậm). Trả lại JSON NGẮN GỌN nhất nhưng đủ các trường bắt buộc, không diễn giải thừa, đảm bảo đóng đủ ngoặc.";
   const messages = [
@@ -129,7 +129,7 @@ async function openaiChatJSON<T>(
         throw new Error("AI trả về JSON bị cắt giữa chừng — thử lại sau.");
       }
       if (retryError instanceof Error && retryError.name === "TimeoutError") {
-        throw new Error("AI trả lời quá chậm (hơn 45 giây) — thử lại.");
+        throw new Error("AI trả lời quá chậm (hơn 20 giây) — thử lại.");
       }
       throw retryError;
     }
@@ -345,19 +345,20 @@ export async function chatWithTutor(context: TutorChatContext): Promise<string> 
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
     },
+    signal: AbortSignal.timeout(20_000),
     body: JSON.stringify({
       model,
       temperature: 0.5,
-      max_tokens: 700,
+      max_tokens: 300,
       messages,
     }),
-  });
+  }).catch(() => null);
 
-  if (!response.ok) {
+  if (!response?.ok) {
     return "Thầy/cô đang bận một chút, em thử hỏi lại sau nhé.";
   }
 
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
   const content = data?.choices?.[0]?.message?.content;
   return typeof content === "string" && content.trim().length > 0
     ? content.trim()

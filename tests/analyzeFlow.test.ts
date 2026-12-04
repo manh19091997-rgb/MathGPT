@@ -18,6 +18,10 @@ vi.mock("@/lib/db/tutor", () => ({
   saveTutorFeedback: vi.fn(),
 }));
 
+vi.mock("next/server", () => ({
+  after: (task: () => unknown) => task(),
+}));
+
 vi.mock("@/lib/db/submissions", () => ({
   saveProgressForStudent: vi.fn(),
 }));
@@ -46,6 +50,7 @@ function makeContext(overrides: Partial<TutorContext> = {}): TutorContext {
     submitted: false,
     assignmentOpen: true,
     submissionId: "sub-1",
+    answer: "",
     referenceMaterials: [],
     ...overrides,
   };
@@ -151,5 +156,19 @@ describe("thứ tự và luồng của analyzeStudentAnswer", () => {
     expect(saveTutorFeedback).toHaveBeenCalledWith(
       expect.objectContaining({ submissionId: "sub-1" }),
     );
+  });
+
+  it("chưa có submission → không đếm lỗi lặp, không chờ save trước AI", async () => {
+    vi.mocked(getTutorContext).mockResolvedValue(
+      makeContext({ submissionId: null }),
+    );
+
+    const result = await analyzeStudentAnswer(student, {
+      assignmentId: "a1",
+      answer: "3x = 15\nx = 7",
+    });
+
+    expect(result.ok).toBe(true);
+    expect(countWrongFeedbacks).not.toHaveBeenCalled();
   });
 });
