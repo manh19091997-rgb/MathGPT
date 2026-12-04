@@ -146,6 +146,7 @@ export async function analyzeStudentAnswer(
       kind: "step_analysis",
       feedback: savedFeedback,
       aiUsed,
+      answer: input.answer,
     }),
   );
 

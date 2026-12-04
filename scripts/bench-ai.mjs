@@ -115,6 +115,7 @@ async function runSql(sql) {
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} ${JSON.stringify(body)}`);
   }
+  return body;
 }
 
 const stamp = Date.now();
@@ -211,6 +212,12 @@ console.log(
     2,
   ),
 );
+
+await new Promise((resolve) => setTimeout(resolve, 1500));
+const snapshots = await runSql(
+  `SELECT kind, count(*) FILTER (WHERE answer_snapshot <> '') AS with_answer, count(*) AS total FROM tutor_feedback WHERE submission_id IN (SELECT id FROM submissions WHERE assignment_id = '${assignment.id}') GROUP BY kind;`,
+);
+console.log("answer_snapshot:", JSON.stringify(snapshots));
 
 const cleanupSql = `
 DELETE FROM tutor_feedback WHERE submission_id IN (SELECT id FROM submissions WHERE assignment_id = '${assignment.id}');

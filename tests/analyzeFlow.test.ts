@@ -118,7 +118,10 @@ describe("thứ tự và luồng của analyzeStudentAnswer", () => {
 
     expect(result.ok).toBe(true);
     expect(saveTutorFeedback).toHaveBeenCalledWith(
-      expect.objectContaining({ submissionId: "sub-1" }),
+      expect.objectContaining({
+        submissionId: "sub-1",
+        answer: "3x = 15 nên x = 5",
+      }),
     );
     expect(getSubmissionId).not.toHaveBeenCalled();
   });
@@ -142,9 +145,7 @@ describe("thứ tự và luồng của analyzeStudentAnswer", () => {
 
   it("countWrong lỗi → vẫn lưu được bài làm và trả feedback", async () => {
     vi.mocked(getTutorContext).mockResolvedValue(makeContext());
-    vi.mocked(countWrongFeedbacks).mockRejectedValue(
-      new Error("db down"),
-    );
+    vi.mocked(countWrongFeedbacks).mockRejectedValue(new Error("db down"));
 
     const result = await analyzeStudentAnswer(student, {
       assignmentId: "a1",

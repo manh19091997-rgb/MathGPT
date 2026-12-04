@@ -27,13 +27,14 @@ const CONFUSED_NOTE =
   "Em đang chưa hiểu: BẮT BUỘC giải thích bằng một ví dụ nhỏ CÙNG DẠNG với điều em đang hỏi nhưng dùng số KHÁC HẲN đề bài (hỏi về chuyển vế → ví dụ x + 4 = 9; hỏi về chia để tìm x → ví dụ 2x = 8), không dùng lại số hay phép tính của đề, rồi mới hỏi em áp dụng vào bài.";
 
 function saveExplain(
-  submissionId: TutorContext["submissionId"],
+  { submissionId, answer }: Pick<TutorContext, "submissionId" | "answer">,
   comment: string,
   explanation: string,
 ): void {
   after(() =>
     saveTutorFeedback({
       submissionId,
+      answer,
       kind: "explain",
       feedback: {
         stepStatus: "NOT_VERIFIED",
@@ -54,7 +55,6 @@ export async function answerTutorChat(
   input: { message: string; history: TutorChatMessage[] },
   timer?: ServerTimer,
 ): Promise<TutorChatReply> {
-  const submissionId = tutorContext.submissionId;
   const answerLines = tutorContext.answer
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -64,7 +64,7 @@ export async function answerTutorChat(
   if (triage) {
     const reply = pickVariant(TRIAGE_REPLIES[triage]);
     saveExplain(
-      submissionId,
+      tutorContext,
       `triage:${triage}: ${input.message.slice(0, 200)}`,
       `Câu cố định (không gọi AI): ${reply}`,
     );
@@ -132,12 +132,12 @@ export async function answerTutorChat(
       timer?.mark("ai_rewrite");
     }
     saveExplain(
-      submissionId,
+      tutorContext,
       "answer_leak_blocked: câu trả lời AI nêu số bí mật.",
       answer,
     );
   }
 
-  saveExplain(submissionId, `Hỏi: ${input.message}`, `Đáp: ${answer}`);
+  saveExplain(tutorContext, `Hỏi: ${input.message}`, `Đáp: ${answer}`);
   return { answer, source };
 }
