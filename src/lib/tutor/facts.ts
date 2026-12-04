@@ -9,7 +9,11 @@ import {
   rEqual,
   rMul,
 } from "@/lib/math/parser";
-import { analyzeAnswerText, verificationNotes } from "@/lib/math/verify";
+import {
+  analyzeAnswerText,
+  readDotAsProduct,
+  verificationNotes,
+} from "@/lib/math/verify";
 
 const ASSUMED_CORRECT: TutorFeedback = {
   stepStatus: "CORRECT",
@@ -45,8 +49,8 @@ function unfinishedNotes(lines: string[], problem: string): string[] {
 
 function evaluate(part: string): ReturnType<typeof evaluateArithmetic> {
   const plain = evaluateArithmetic(part);
-  if (!/\d\.\d/.test(part)) return plain;
-  return evaluateArithmetic(part.replace(/(\d)\.(\d)/g, "$1*$2")) ?? plain;
+  const product = readDotAsProduct(part);
+  return product === null ? plain : (evaluateArithmetic(product) ?? plain);
 }
 
 function arithmeticChainNotes(lines: string[]): string[] {

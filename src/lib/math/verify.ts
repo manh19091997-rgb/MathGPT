@@ -643,7 +643,11 @@ export function solveEquationText(equationText: string): string | null {
 
 const STEP_LABEL = /^\s*(?:bước|b)\s*\d+\s*[:.)]\s*/i;
 const DOT_PRODUCT = /(\d)\.(\d)/g;
-const HAS_DOT_PRODUCT = /\d\.\d/;
+
+export function readDotAsProduct(text: string): string | null {
+  const product = text.replace(DOT_PRODUCT, "$1*$2");
+  return product === text ? null : product;
+}
 
 const CONNECTOR = /\s+(?:nên|suy ra|do đó)\s+|\s*(?:=>|⇒|⟹)\s*/i;
 
@@ -691,13 +695,9 @@ export function verifyAnswerLine(input: {
   isFinalLine?: boolean;
 }): VerificationOutcome {
   const outcome = verifyLineAsWritten(input);
-  if (!outcome.definiteError || !HAS_DOT_PRODUCT.test(input.content)) {
-    return outcome;
-  }
-  const asProduct = verifyLineAsWritten({
-    ...input,
-    content: input.content.replace(DOT_PRODUCT, "$1*$2"),
-  });
+  const product = readDotAsProduct(input.content);
+  if (!outcome.definiteError || product === null) return outcome;
+  const asProduct = verifyLineAsWritten({ ...input, content: product });
   return asProduct.definiteError ? outcome : asProduct;
 }
 
