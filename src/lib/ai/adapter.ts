@@ -14,7 +14,6 @@ import {
 import type { VerificationOutcome } from "@/lib/math/verify";
 import { stripAnswerLeak } from "@/lib/ai/leakGuard";
 
-
 export {
   TUTOR_STEP_STATUSES,
   TUTOR_ERROR_KINDS,
@@ -24,7 +23,6 @@ export {
   reconcileFeedback,
 };
 export type { TutorFeedback };
-
 
 export interface AnalyzeAnswerContext {
   problemContent: string;
@@ -39,7 +37,6 @@ export interface AnalyzeAnswerContext {
   maxHintLevel: number;
   referenceMaterials: Array<{ filename: string; text: string }>;
 }
-
 
 interface ChatJSONArgs {
   system: string;
@@ -122,10 +119,7 @@ async function openaiChatJSON<T>(
     try {
       return await callOnce(RETRY_HINT);
     } catch (retryError) {
-      if (
-        retryError instanceof Error &&
-        retryError.message === "__CUT__"
-      ) {
+      if (retryError instanceof Error && retryError.message === "__CUT__") {
         throw new Error("AI trả về JSON bị cắt giữa chừng — thử lại sau.");
       }
       if (retryError instanceof Error && retryError.name === "TimeoutError") {
@@ -136,9 +130,20 @@ async function openaiChatJSON<T>(
   }
 }
 
+const aiFeedbackSchema = tutorFeedbackSchema.extend({
+  missingStep: z.string().nullable(),
+});
+
+const CONCRETE_STEP = /[=<>≤≥]|\d|(?<![\p{L}])[a-z](?![\p{L}])/u;
+
 const TUTOR_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
+    missingStep: {
+      type: ["string", "null"],
+      description:
+        "Nội bộ, học sinh không thấy. Bài thiếu bước: ghi CHÍNH XÁC phép biến đổi/câu kết luận còn thiếu (có số hoặc dấu =). Không thiếu: null.",
+    },
     stepStatus: {
       type: "string",
       enum: [...TUTOR_STEP_STATUSES],
@@ -159,6 +164,7 @@ const TUTOR_JSON_SCHEMA: Record<string, unknown> = {
     },
   },
   required: [
+    "missingStep",
     "stepStatus",
     "errorKind",
     "comment",
@@ -171,7 +177,6 @@ const TUTOR_JSON_SCHEMA: Record<string, unknown> = {
   ],
   additionalProperties: false,
 };
-
 
 import { SYSTEM_PROMPT, CHAT_SYSTEM_PROMPT } from "./prompts";
 export { SYSTEM_PROMPT, CHAT_SYSTEM_PROMPT };
@@ -186,7 +191,10 @@ function buildUserPrompt(context: AnalyzeAnswerContext): string {
 
   const materials = context.referenceMaterials
     .slice(0, 10)
-    .map((material) => `--- ${material.filename} ---\n${material.text.slice(0, 3000)}`)
+    .map(
+      (material) =>
+        `--- ${material.filename} ---\n${material.text.slice(0, 3000)}`,
+    )
     .join("\n\n")
     .slice(0, 9000);
 
@@ -199,7 +207,11 @@ function buildUserPrompt(context: AnalyzeAnswerContext): string {
     `HƯỚNG DẪN CHẤM: ${context.gradingGuide || "(chưa có)"}`,
     `CÁC LỖI THƯỜNG GẶP Ở BÀI NÀY: ${context.commonMistakes || "(chưa có)"}`,
     ...(materials
-      ? ["", "TÀI LIỆU THAM KHẢO CỦA GIÁO VIÊN (hãy căn cứ khi nhận xét — thuật ngữ, cách trình bày, phương pháp giáo viên mong đợi):", materials]
+      ? [
+          "",
+          "TÀI LIỆU THAM KHẢO CỦA GIÁO VIÊN (hãy căn cứ khi nhận xét — thuật ngữ, cách trình bày, phương pháp giáo viên mong đợi):",
+          materials,
+        ]
       : []),
     "",
     `BÀI LÀM CỦA EM (${lineCount} dòng):`,
@@ -218,18 +230,35 @@ function buildUserPrompt(context: AnalyzeAnswerContext): string {
   ].join("\n");
 }
 
-
 export async function analyzeAnswerWithAI(
   context: AnalyzeAnswerContext,
 ): Promise<TutorFeedback> {
-  const feedback = await openaiChatJSON(
+  const { missingStep, ...raw } = await openaiChatJSON(
     {
       system: SYSTEM_PROMPT,
       user: buildUserPrompt(context),
     },
-    tutorFeedbackSchema,
+    aiFeedbackSchema,
     TUTOR_JSON_SCHEMA,
   );
+
+  const vagueIncomplete =
+    raw.errorKind === "INCOMPLETE" &&
+    !context.verification.definiteError &&
+    !CONCRETE_STEP.test(missingStep ?? "");
+  const feedback: TutorFeedback = vagueIncomplete
+    ? {
+        ...raw,
+        stepStatus: "CORRECT",
+        errorKind: null,
+        errorLocation: null,
+        errorLine: null,
+        explanation: null,
+        guidingQuestion: null,
+        nextHint: null,
+        comment: "Bài làm của em đúng rồi nhé!",
+      }
+    : raw;
 
   const aiLineNumber =
     feedback.errorLine != null &&
@@ -237,9 +266,7 @@ export async function analyzeAnswerWithAI(
     feedback.errorLine <= context.lines.length
       ? feedback.errorLine
       : null;
-  const aiLineContent = aiLineNumber
-    ? context.lines[aiLineNumber - 1]
-    : null;
+  const aiLineContent = aiLineNumber ? context.lines[aiLineNumber - 1] : null;
 
   const verifiedLineContent = context.errorLine;
   const highlightLine = verifiedLineContent
@@ -251,8 +278,7 @@ export async function analyzeAnswerWithAI(
 
   const normalized: TutorFeedback = {
     ...feedback,
-    errorLocation:
-      feedback.stepStatus === "CORRECT" ? null : resolvedLocation,
+    errorLocation: feedback.stepStatus === "CORRECT" ? null : resolvedLocation,
     errorLine: feedback.stepStatus === "CORRECT" ? null : highlightLine,
   };
 
@@ -272,7 +298,6 @@ export function isAIConfigured(): boolean {
   return Boolean(process.env.OPENAI_API_KEY);
 }
 
-
 export interface TutorChatMessage {
   role: "student" | "tutor";
   content: string;
@@ -288,7 +313,9 @@ export interface TutorChatContext {
   referenceMaterials: Array<{ filename: string; text: string }>;
 }
 
-export async function chatWithTutor(context: TutorChatContext): Promise<string> {
+export async function chatWithTutor(
+  context: TutorChatContext,
+): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     return "Thầy/cô AI chưa được kết nối cho mục hỏi đáp này. Em hãy gửi bài làm để nhận xét trước nhé!";
@@ -306,7 +333,10 @@ export async function chatWithTutor(context: TutorChatContext): Promise<string> 
 
   const materials = context.referenceMaterials
     .slice(0, 10)
-    .map((material) => `--- ${material.filename} ---\n${material.text.slice(0, 2500)}`)
+    .map(
+      (material) =>
+        `--- ${material.filename} ---\n${material.text.slice(0, 2500)}`,
+    )
     .join("\n\n")
     .slice(0, 8000);
 
@@ -319,9 +349,7 @@ export async function chatWithTutor(context: TutorChatContext): Promise<string> 
           ...context.internalNotes.map((note) => `[KIỂM] ${note}`),
         ]
       : []),
-    ...(materials
-      ? ["", "TÀI LIỆU THAM KHẢO CỦA GIÁO VIÊN:", materials]
-      : []),
+    ...(materials ? ["", "TÀI LIỆU THAM KHẢO CỦA GIÁO VIÊN:", materials] : []),
     `BÀI LÀM HIỆN TẠI CỦA EM:`,
     ...(context.answerLines.length > 0
       ? context.answerLines.map((line, index) => `  Dòng ${index + 1}: ${line}`)
@@ -331,7 +359,10 @@ export async function chatWithTutor(context: TutorChatContext): Promise<string> 
   const messages = [
     { role: "system" as const, content: system },
     { role: "user" as const, content: `Ngữ cảnh bài làm:\n${contextBlock}` },
-    { role: "assistant" as const, content: "Đã hiểu ngữ cảnh. Tôi sẵn sàng trả lời câu hỏi của em." },
+    {
+      role: "assistant" as const,
+      content: "Đã hiểu ngữ cảnh. Tôi sẵn sàng trả lời câu hỏi của em.",
+    },
     ...context.history.map((item) => ({
       role: item.role === "student" ? "user" : "assistant",
       content: item.content,

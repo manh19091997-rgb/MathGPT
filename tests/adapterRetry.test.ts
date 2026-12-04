@@ -6,6 +6,7 @@ import {
 } from "@/lib/ai/adapter";
 
 const FEEDBACK = {
+  missingStep: null,
   stepStatus: "CORRECT",
   errorKind: null,
   comment: "Bài làm đúng.",
@@ -42,7 +43,9 @@ function completionResponse(content: string): Response {
   return Response.json({ choices: [{ message: { content } }] });
 }
 
-function requestBody(call: unknown[]): { messages: Array<{ role: string; content: string }> } {
+function requestBody(call: unknown[]): {
+  messages: Array<{ role: string; content: string }>;
+} {
   const init = call[1] as RequestInit;
   return JSON.parse(String(init.body));
 }
@@ -73,9 +76,9 @@ describe("retry khi OpenAI trả JSON cắt hoặc timeout", () => {
     const result = await analyzeAnswerWithAI(makeContext());
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(requestBody(fetchMock.mock.calls[1]).messages.at(-1)?.content).toContain(
-      "JSON NGẮN GỌN",
-    );
+    expect(
+      requestBody(fetchMock.mock.calls[1]).messages.at(-1)?.content,
+    ).toContain("JSON NGẮN GỌN");
     expect(result.stepStatus).toBe("CORRECT");
   });
 
@@ -116,5 +119,60 @@ describe("retry khi OpenAI trả JSON cắt hoặc timeout", () => {
       "Phản hồi AI không đúng cấu trúc",
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("missingStep — AI chấm thiếu bước phải chỉ ra bước cụ thể", () => {
+  const originalKey = process.env.OPENAI_API_KEY;
+  beforeEach(() => {
+    process.env.OPENAI_API_KEY = "test-key";
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = originalKey;
+  });
+
+  const incomplete = (missingStep: string | null) => ({
+    ...FEEDBACK,
+    missingStep,
+    stepStatus: "PARTIALLY_CORRECT",
+    errorKind: "INCOMPLETE",
+    comment: "Em cần bổ sung thêm bước.",
+  });
+
+  it("không nêu được bước cụ thể → bỏ nhãn thiếu bước", async () => {
+    for (const step of [null, "Cần thêm phần giải thích rõ ràng hơn"]) {
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(
+            completionResponse(JSON.stringify(incomplete(step))),
+          ),
+      );
+      const result = await analyzeAnswerWithAI(makeContext());
+      expect(result.stepStatus).toBe("CORRECT");
+      expect(result.errorKind).toBeNull();
+      expect(result).not.toHaveProperty("missingStep");
+    }
+  });
+
+  it("nêu bước cụ thể → giữ thiếu bước", async () => {
+    for (const step of [
+      "Chia hai vế cho 2: x = 3",
+      "Thay x vào phương trình đầu để tìm y",
+    ]) {
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(
+            completionResponse(JSON.stringify(incomplete(step))),
+          ),
+      );
+      const result = await analyzeAnswerWithAI(makeContext());
+      expect(result.errorKind).toBe("INCOMPLETE");
+    }
   });
 });

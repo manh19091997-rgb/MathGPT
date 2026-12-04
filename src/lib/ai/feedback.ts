@@ -1,8 +1,9 @@
 import { z } from "zod";
 
 import {
+  finalAnswerStated,
   isSystemQuestion,
-  verifyFinalAnswer,
+  systemVariables,
   type VerificationOutcome,
 } from "@/lib/math/verify";
 
@@ -182,10 +183,41 @@ export function applyAnswerOnlyFeedback(
   };
 }
 
-const MISSING_CONCLUSION_COMMENT =
-  "Các bước của em đúng rồi! Em chỉ còn thiếu dòng kết luận — hãy viết nghiệm của hệ (giá trị của cả hai ẩn) ở cuối bài nhé.";
+const MISSING_CONCLUSION_COMMENT = {
+  system:
+    "Các bước của em đúng rồi! Em chỉ còn thiếu dòng kết luận — hãy viết nghiệm của hệ (giá trị của cả hai ẩn) ở cuối bài nhé.",
+  single:
+    "Các bước của em đúng rồi! Em chỉ còn thiếu dòng kết luận — hãy viết rõ nghiệm của phương trình ở cuối bài nhé.",
+  word: "Các bước của em đúng rồi! Em còn thiếu câu trả lời cho câu hỏi của đề — hãy viết câu kết luận (Vậy …) ở cuối bài nhé.",
+};
 const MISSING_CONCLUSION_QUESTION =
-  "Hệ phương trình có nghiệm là gì? Em viết một câu kết luận ở cuối bài nhé.";
+  "Bài toán có nghiệm là gì? Em viết một câu kết luận ở cuối bài nhé.";
+
+const BARE_UNKNOWN_VALUE =
+  /^[A-Za-z]\w?\s*=\s*[-+]?\s*\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?\s*(?:\([^)]*\))?\.?$/;
+
+function stopsAtUnknownValue(lines: readonly string[]): boolean {
+  const declaresUnknown = lines.some((line) => /^gọi\s/i.test(line.trim()));
+  return (
+    declaresUnknown &&
+    BARE_UNKNOWN_VALUE.test(lines[lines.length - 1]?.trim() ?? "")
+  );
+}
+
+const THIN_SYSTEM_COMMENT =
+  "Đáp án của em đúng rồi, nhưng lời giải chưa trình bày cách tìm ra giá trị của từng ẩn — em bổ sung các bước còn thiếu nhé.";
+
+function skipsUnknown(lines: readonly string[], questionText: string): boolean {
+  const variables = systemVariables(questionText);
+  if (!variables || lines.length < 2) return false;
+  const work = lines.slice(0, -1);
+  return variables.some(
+    (name) =>
+      !work.some((line) =>
+        new RegExp(`(?<![A-Za-z])${name}(?![A-Za-z])`).test(line),
+      ),
+  );
+}
 
 export function applyMissingConclusion(
   feedback: TutorFeedback,
@@ -193,19 +225,35 @@ export function applyMissingConclusion(
   lines: readonly string[],
   questionText: string,
 ): TutorFeedback {
-  if (verification.status !== "verified") return feedback;
   if (feedback.errorKind === "INCOMPLETE") return feedback;
-  if (!isSystemQuestion(questionText)) return feedback;
   const lastLine = lines[lines.length - 1] ?? "";
-  const concluded = verifyFinalAnswer({ questionText, finalAnswer: lastLine });
-  if (concluded.status === "verified") return feedback;
+  if (feedback.stepStatus === "CORRECT" && stopsAtUnknownValue(lines)) {
+    return missingConclusion(feedback, MISSING_CONCLUSION_COMMENT.word);
+  }
+  if (verification.status !== "verified") return feedback;
+  if (skipsUnknown(lines, questionText)) {
+    return missingConclusion(feedback, THIN_SYSTEM_COMMENT);
+  }
+  if (finalAnswerStated(lastLine, questionText) !== false) return feedback;
+  return missingConclusion(
+    feedback,
+    MISSING_CONCLUSION_COMMENT[
+      isSystemQuestion(questionText) ? "system" : "single"
+    ],
+  );
+}
+
+function missingConclusion(
+  feedback: TutorFeedback,
+  comment: string,
+): TutorFeedback {
   return {
     ...feedback,
     stepStatus: "PARTIALLY_CORRECT",
     errorKind: "INCOMPLETE",
     errorLocation: null,
     errorLine: null,
-    comment: MISSING_CONCLUSION_COMMENT,
+    comment,
     explanation: null,
     guidingQuestion: MISSING_CONCLUSION_QUESTION,
     nextHint: null,

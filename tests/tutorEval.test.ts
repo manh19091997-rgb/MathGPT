@@ -6,7 +6,11 @@ import { getTutorContext, type TutorContext } from "@/lib/db/tutor";
 import { leaks, leaksCalc, leaksIntermediate } from "@/lib/ai/leak";
 import { analyzeStudentAnswer } from "@/lib/tutor/analyze";
 
-import { TUTOR_EVAL_CASES, type TutorEvalCase } from "./eval/tutorCases";
+import {
+  TOPIC_EVAL_CASES,
+  TUTOR_EVAL_CASES,
+  type TutorEvalCase,
+} from "./eval/tutorCases";
 
 vi.mock("next/server", () => ({ after: () => {} }));
 vi.mock("@/lib/db/tutor", () => ({
@@ -74,6 +78,7 @@ interface CaseResult {
   errorKindOk: boolean | null;
   leak: boolean;
   comment: string;
+  said: string;
 }
 
 async function runCase(c: TutorEvalCase): Promise<CaseResult> {
@@ -122,6 +127,7 @@ async function runCase(c: TutorEvalCase): Promise<CaseResult> {
         leaksCalc(said, secret) ||
         leaksIntermediate(said, secret)),
     comment: feedback.comment,
+    said,
   };
 }
 
@@ -147,7 +153,13 @@ function rate(values: Array<boolean | null>): number | null {
 
 describe.skipIf(!enabled)("eval gia sư AI (RUN_AI_EVAL=1)", () => {
   it("chấm bộ case có nhãn, ghi báo cáo test-results/", async () => {
-    const cases = Array.from({ length: RUNS }, () => TUTOR_EVAL_CASES).flat();
+    const pool =
+      process.env.EVAL_ONLY === "topics"
+        ? TOPIC_EVAL_CASES
+        : [...TUTOR_EVAL_CASES, ...TOPIC_EVAL_CASES].filter((c) =>
+            c.id.startsWith(process.env.EVAL_ONLY ?? ""),
+          );
+    const cases = Array.from({ length: RUNS }, () => pool).flat();
     const results = await runAll(cases);
     const latencies = results.map((r) => r.ms).sort((a, b) => a - b);
     const pick = (q: number) =>

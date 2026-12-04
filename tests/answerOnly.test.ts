@@ -179,3 +179,119 @@ describe("applyMissingConclusion — hệ đúng nhưng thiếu dòng kết lu�
     expect(applyMissingConclusion(ai, verified, steps, sys)).toBe(ai);
   });
 });
+
+describe("applyMissingConclusion — phương trình một ẩn", () => {
+  const lin = "Giải phương trình: 3x + 5 = 20";
+  const correct = makeFeedback({
+    stepStatus: "CORRECT",
+    comment: "Bài làm của em đúng rồi nhé!",
+    verificationStatus: "verified",
+  });
+
+  it("dừng ở 3x = 15 → thiếu kết luận", () => {
+    const result = applyMissingConclusion(
+      correct,
+      verified,
+      ["3x = 20 - 5", "3x = 15"],
+      lin,
+    );
+    expect(result.errorKind).toBe("INCOMPLETE");
+    expect(result.comment).toMatch(/phương trình/);
+  });
+
+  it("kết thúc bằng x = 5 hoặc câu Vậy → giữ nguyên", () => {
+    expect(
+      applyMissingConclusion(correct, verified, ["3x = 15", "x = 5"], lin),
+    ).toBe(correct);
+    expect(
+      applyMissingConclusion(
+        correct,
+        verified,
+        ["3x = 15", "Vậy phương trình có nghiệm x = 5"],
+        lin,
+      ),
+    ).toBe(correct);
+  });
+
+  it("dạng code không giải được (rút gọn, hình học) → để AI xét", () => {
+    expect(
+      applyMissingConclusion(
+        correct,
+        verified,
+        ["A = x^2 + 4x + 4 - x^2 - 4x"],
+        "Rút gọn biểu thức: $A = (x + 2)^2 - x(x + 4)$",
+      ),
+    ).toBe(correct);
+  });
+});
+
+describe("applyMissingConclusion — bài toán đố dừng ở giá trị ẩn", () => {
+  const q = "Tìm một số, biết nhân số đó với 3 rồi cộng 5 thì được 20.";
+  const unverified = { ...verified, status: "partial" as const };
+  const correct = makeFeedback({ stepStatus: "CORRECT", comment: "Đúng rồi!" });
+  const steps = ["Gọi số cần tìm là x", "3x + 5 = 20", "3x = 15"];
+
+  it("AI chấm đúng nhưng dòng cuối chỉ là x = 5 → thiếu câu trả lời", () => {
+    const result = applyMissingConclusion(
+      correct,
+      unverified,
+      [...steps, "x = 5"],
+      q,
+    );
+    expect(result.errorKind).toBe("INCOMPLETE");
+    expect(result.comment).toMatch(/kết luận/);
+    expect(result.comment).not.toMatch(/5/);
+  });
+
+  it("có câu Vậy → giữ nguyên", () => {
+    expect(
+      applyMissingConclusion(
+        correct,
+        unverified,
+        [...steps, "x = 5", "Vậy số cần tìm là 5"],
+        q,
+      ),
+    ).toBe(correct);
+  });
+
+  it("AI đã chấm sai → không ghi đè", () => {
+    const wrong = makeFeedback({
+      stepStatus: "INCORRECT",
+      errorKind: "ALGEBRA_ERROR",
+    });
+    expect(
+      applyMissingConclusion(wrong, unverified, [...steps, "x = 5"], q),
+    ).toBe(wrong);
+  });
+});
+
+describe("applyMissingConclusion — hệ nhảy cóc, chưa tìm từng ẩn", () => {
+  const sys =
+    "Giải hệ: $$\\begin{cases} 3x + 2y = 6 \\\\ 2x - 2y = 14 \\end{cases}$$";
+  const correct = makeFeedback({
+    stepStatus: "CORRECT",
+    verificationStatus: "verified",
+  });
+
+  it("5x = 20 rồi đáp án cả hai ẩn → thiếu bước tìm y", () => {
+    const result = applyMissingConclusion(
+      correct,
+      verified,
+      ["5x = 20", "x = 4, y = -3"],
+      sys,
+    );
+    expect(result.errorKind).toBe("INCOMPLETE");
+    expect(result.comment).not.toMatch(/-3|4/);
+  });
+
+  it("có bước tìm y → giữ nguyên", () => {
+    expect(
+      applyMissingConclusion(
+        correct,
+        verified,
+        ["5x = 20", "x = 4", "12 + 2y = 6", "Vậy x = 4, y = -3"],
+        sys,
+      ),
+    ).toBe(correct);
+  });
+});

@@ -19,7 +19,6 @@ import {
   type Rational,
 } from "./parser.ts";
 
-
 export type VerificationMethod =
   | "arithmetic"
   | "linear_equation"
@@ -126,7 +125,8 @@ export function verifySolution(input: {
         method: "substitution",
         status: "unverified",
         definiteError: false,
-        detail: "Có giá trị nghiệm nhưng chưa tìm thấy phương trình để thay kiểm tra.",
+        detail:
+          "Có giá trị nghiệm nhưng chưa tìm thấy phương trình để thay kiểm tra.",
       };
     }
     return UNVERIFIED;
@@ -206,7 +206,20 @@ export function verifySolution(input: {
               : "Thay nghiệm của hệ vào dòng này: KHÔNG thỏa — phần biến đổi sai.",
           };
         }
-        if (findEquations(input.questionText ?? "").length >= 2) {
+        const reference = referenceText
+          ? parseEquationLin(referenceText)
+          : null;
+        const mayBeAnotherSystemEquation =
+          reference !== null &&
+          isStandardForm(referenceText ?? "") &&
+          isStandardForm(step) &&
+          (variableCount(current) >= 2 ||
+            variableCount(reference) >= 2 ||
+            !sameVariables(current, reference));
+        if (
+          findEquations(input.questionText ?? "").length >= 2 ||
+          mayBeAnotherSystemEquation
+        ) {
           return {
             method: "linear_equation",
             status: "partial",
@@ -244,7 +257,8 @@ export function verifySolution(input: {
         method: "linear_equation",
         status: "partial",
         definiteError: false,
-        detail: "Phương trình hợp lệ nhưng chưa đủ cơ sở để kiểm tra phép biến đổi.",
+        detail:
+          "Phương trình hợp lệ nhưng chưa đủ cơ sở để kiểm tra phép biến đổi.",
       };
     }
 
@@ -331,8 +345,77 @@ export function verifyFinalAnswer(input: {
   return UNVERIFIED;
 }
 
+function isStandardForm(text: string): boolean {
+  const match = text.match(/^([^=()]+)=([^=()]+)$/);
+  if (!match || !asRational(match[2])) return false;
+  const letters = match[1].match(/[a-zA-Z]/g) ?? [];
+  return letters.length > 0 && new Set(letters).size === letters.length;
+}
+
+function variablesOf(eq: Lin): string[] {
+  return Object.keys(eq.c).filter((name) => eq.c[name].n !== 0);
+}
+
+function variableCount(eq: Lin): number {
+  return variablesOf(eq).length;
+}
+
+function sameVariables(a: Lin, b: Lin): boolean {
+  const left = variablesOf(a);
+  const right = new Set(variablesOf(b));
+  return left.length === right.size && left.every((name) => right.has(name));
+}
+
+export function finalAnswerStated(
+  lastLine: string,
+  questionText: string,
+): boolean | null {
+  if (isSystemQuestion(questionText)) {
+    return (
+      verifyFinalAnswer({ questionText, finalAnswer: lastLine }).status ===
+      "verified"
+    );
+  }
+  const equationText = findEquation(questionText);
+  const equation = equationText ? parseLinearEquation(equationText) : null;
+  if (!equation) return null;
+  const solution = solveLinearEquation(equation);
+  if (solution.unique === null) return null;
+  const parsed = parseAnswerValues(lastLine, ["x"]);
+  if (!parsed || parsed.ambiguous || !parsed.values.x) return false;
+  return rEqual(parsed.values.x, solution.unique);
+}
+
+export function systemVariables(questionText: string): string[] | null {
+  const eqStrings = findEquations(questionText);
+  if (eqStrings.length < 2) return null;
+  const eqs = eqStrings.map(parseEquationLin);
+  if (eqs.some((e) => e === null)) return null;
+  const solved = solveLinearSystem(eqs as Lin[]);
+  return solved.sol ? Object.keys(solved.sol) : null;
+}
+
+export function hasUniqueSolution(questionText: string): boolean {
+  if (systemVariables(questionText)) return true;
+  if (isSystemQuestion(questionText)) return false;
+  const equationText = findEquation(questionText);
+  const equation = equationText ? parseLinearEquation(equationText) : null;
+  return equation !== null && solveLinearEquation(equation).unique !== null;
+}
+
 export function isSystemQuestion(text: string): boolean {
   return findEquations(text).length >= 2;
+}
+
+const GIVEN_VALUE = /^[A-Za-z]{1,3}\s*=\s*[-+]?\d+(?:[.,]\d+)?$/;
+
+function isNonlinearSpan(text: string, start: number, end: number): boolean {
+  const span = text.slice(start, end);
+  if (span.includes("^")) return true;
+  const before = text[start - 1] ?? " ";
+  const after = text[end] ?? " ";
+  if ("²³{".includes(after)) return true;
+  return "²³}".includes(before) && /^\s*[-+*/:]/.test(span);
 }
 
 function findEquations(text: string): string[] {
@@ -348,13 +431,22 @@ function findEquations(text: string): string[] {
     while (start > 0 && allowed.test(text[start - 1])) start -= 1;
     let end = i + 1;
     while (end < text.length && allowed.test(text[end])) end += 1;
+    if (isNonlinearSpan(text, start, end)) continue;
 
-    for (let trimFront = 0; trimFront <= 40 && start + trimFront < i; trimFront += 1) {
+    for (
+      let trimFront = 0;
+      trimFront <= 40 && start + trimFront < i;
+      trimFront += 1
+    ) {
       let done = false;
-      for (let trimBack = 0; trimBack <= 40 && end - trimBack > i; trimBack += 1) {
+      for (
+        let trimBack = 0;
+        trimBack <= 40 && end - trimBack > i;
+        trimBack += 1
+      ) {
         const candidate = text.slice(start + trimFront, end - trimBack).trim();
         if (candidate && !suspect(candidate) && parseEquationLin(candidate)) {
-          found.push(candidate);
+          if (!GIVEN_VALUE.test(candidate)) found.push(candidate);
           done = true;
           break;
         }
@@ -365,7 +457,10 @@ function findEquations(text: string): string[] {
   return [...new Set(found)];
 }
 
-function equationTextsEquivalent(first: string, second: string): boolean | null {
+function equationTextsEquivalent(
+  first: string,
+  second: string,
+): boolean | null {
   const a = parseEquationLin(first);
   const b = parseEquationLin(second);
   if (!a || !b) return null;
@@ -379,7 +474,10 @@ function linSatisfies(eq: Lin, sol: Record<string, Rational>): boolean | null {
   return rEqual(sum, makeRational(0));
 }
 
-function impliedByQuestionSystem(eq: Lin, questionText: string): boolean | null {
+function impliedByQuestionSystem(
+  eq: Lin,
+  questionText: string,
+): boolean | null {
   const eqStrings = findEquations(questionText);
   if (eqStrings.length < 2) return null;
   const eqs = eqStrings.map(parseEquationLin);
@@ -509,9 +607,18 @@ function findEquation(text: string): string | null {
     while (start > 0 && allowed.test(text[start - 1])) start -= 1;
     let end = i + 1;
     while (end < text.length && allowed.test(text[end])) end += 1;
+    if (isNonlinearSpan(text, start, end)) continue;
 
-    for (let trimFront = 0; trimFront <= 20 && start + trimFront < i; trimFront += 1) {
-      for (let trimBack = 0; trimBack <= 20 && end - trimBack > i; trimBack += 1) {
+    for (
+      let trimFront = 0;
+      trimFront <= 20 && start + trimFront < i;
+      trimFront += 1
+    ) {
+      for (
+        let trimBack = 0;
+        trimBack <= 20 && end - trimBack > i;
+        trimBack += 1
+      ) {
         const candidate = text.slice(start + trimFront, end - trimBack).trim();
         if (parseLinearEquation(candidate)) return candidate;
       }
@@ -520,9 +627,7 @@ function findEquation(text: string): string | null {
   return null;
 }
 
-export function solveEquationText(
-  equationText: string,
-): string | null {
+export function solveEquationText(equationText: string): string | null {
   const equation = parseLinearEquation(equationText);
   if (!equation) return null;
   const solution = solveLinearEquation(equation);
