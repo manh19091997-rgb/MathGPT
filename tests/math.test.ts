@@ -514,3 +514,45 @@ describe("analyzeAnswerText — tách dòng bài làm, chỉ ra dòng sai", () =
     expect(mid.definiteError).toBe(false);
   });
 });
+
+describe("parseAnswerValues — vế phải còn phép tính không phải đáp án", () => {
+  it("x = 7 + y không bị đọc thành x = 7", () => {
+    const r = parseAnswerValues("x = 7 + y", ["x", "y"]);
+    expect(r?.values.x).toBeUndefined();
+  });
+
+  it("chuỗi x = 7 - 3 = 4 lấy giá trị cuối", () => {
+    const r = parseAnswerValues("x = 7 - 3 = 4", ["x"]);
+    expect(r?.values.x && rToString(r.values.x)).toBe("4");
+  });
+
+  it("x = 25/3 + 1 không bị cắt thành x = 2 hay x = 25/3", () => {
+    const r = parseAnswerValues("x = 25/3 + 1", ["x"]);
+    expect(r?.values.x).toBeUndefined();
+  });
+
+  it("đáp án thường vẫn đọc đúng", () => {
+    const r = parseAnswerValues("x = 4, y = -3 (thỏa mãn)", ["x", "y"]);
+    expect(rToString(r!.values.x)).toBe("4");
+    expect(rToString(r!.values.y)).toBe("-3");
+    expect(rToString(parseAnswerValues("x = 25/3", ["x"])!.values.x)).toBe("25/3");
+  });
+
+  it("hệ giải bằng phép thế → không bị phán sai", () => {
+    const sys =
+      "Giải hệ: $$\begin{cases} 3x + 2y = 6 \\ 2x - 2y = 14 \end{cases}$$";
+    const out = analyzeAnswerText(
+      "x = 7 + y\n3(7 + y) + 2y = 6\n21 + 5y = 6\n5y = -15\ny = -3\nx = 7 - 3 = 4",
+      sys,
+    );
+    expect(out.errorLine).toBeNull();
+    expect(out.verification.definiteError).toBe(false);
+  });
+
+  it("chuỗi tính sai ở cuối vẫn bị bắt", () => {
+    const sys =
+      "Giải hệ: $$\begin{cases} 3x + 2y = 6 \\ 2x - 2y = 14 \end{cases}$$";
+    const out = analyzeAnswerText("5y = -15\ny = -3\nx = 7 - 3 = 5", sys);
+    expect(out.verification.definiteError).toBe(true);
+  });
+});

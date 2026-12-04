@@ -113,3 +113,17 @@ describe("applyAnswerOnlyFeedback — đáp án đúng nhưng thiếu lời gi�
     expect(result).toEqual(input);
   });
 });
+
+describe("isAnswerOnlyWork — vế phải còn phép tính là bước giải", () => {
+  it("x = -2 - 3 là bước tính, không phải chỉ đáp án", () => {
+    expect(isAnswerOnlyWork(["x = -2 - 3", "x = -+5"])).toBe(false);
+    expect(isAnswerOnlyWork(["x = 15 : 3", "x = 5"])).toBe(false);
+    expect(isAnswerOnlyWork(["x = 7 - 3 = 4"])).toBe(false);
+  });
+
+  it("đáp số dạng phân số, chuỗi dấu vẫn là chỉ đáp án", () => {
+    expect(isAnswerOnlyWork(["x = 25/3"])).toBe(true);
+    expect(isAnswerOnlyWork(["x = +-5"])).toBe(true);
+    expect(isAnswerOnlyWork(["x = 4; y = -3"])).toBe(true);
+  });
+});

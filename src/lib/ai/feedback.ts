@@ -135,7 +135,16 @@ export function reconcileFeedback(
 function isAssignmentLine(line: string): boolean {
   const idx = line.indexOf("=");
   if (idx < 0) return false;
-  return /(?<![0-9A-Za-z])[A-Za-z]$/.test(line.slice(0, idx).trim());
+  if (!/(?<![0-9A-Za-z])[A-Za-z]$/.test(line.slice(0, idx).trim())) return false;
+  return line
+    .slice(idx + 1)
+    .split(/[,;]/)
+    .every((part, i) => {
+      const value = (i === 0 ? part : part.split("=").pop() ?? "")
+        .trim()
+        .replace(/^[-+\s]+/, "");
+      return !/[-+*×÷:=^]|\\cdot|\\times/.test(value);
+    });
 }
 
 export function isAnswerOnlyWork(lines: readonly string[]): boolean {

@@ -612,8 +612,13 @@ export function parseAnswerValues(
   keys?: string[],
 ): { values: Record<string, Rational>; ambiguous: boolean } | null {
   const values: Record<string, Rational> = {};
+  const chainRe = /((?<![0-9A-Za-z])[a-zA-Z]\w*\s*=)[^=,;\n]+=/g;
+  for (let prev = ""; prev !== text; ) {
+    prev = text;
+    text = text.replace(chainRe, "$1");
+  }
   const namedRe =
-    /(?<![0-9A-Za-z])([a-zA-Z]\w*)\s*(?:=|bằng|:)\s*([-+]*\s*(?:\d+(?:[.,]\d+)?|\(\s*[-+]*\d+(?:[.,]\d+)?\s*\))(?:\s*\/\s*\d+)?)/g;
+    /(?<![0-9A-Za-z])([a-zA-Z]\w*)\s*(?:=|bằng|:)\s*([-+]*\s*(?:\d+(?:[.,]\d+)?|\(\s*[-+]*\d+(?:[.,]\d+)?\s*\))(?:\s*\/\s*\d+)?)(?!\d|[.,]\d|\s*\/\s*\d|\s*(?:[-+*/×÷:^]|\\cdot|\\times)\s*[\w(\\])/g;
   const rest: string[] = [];
   let last = 0;
   let namedCount = 0;
