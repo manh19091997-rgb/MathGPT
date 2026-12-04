@@ -17,10 +17,9 @@ import {
   type SupportConfig,
 } from "@/types/domain";
 
-const MathRichEditor = dynamic(
-  () => import("@/components/ui/MathRichEditor"),
-  { ssr: false },
-);
+const MathRichEditor = dynamic(() => import("@/components/ui/MathRichEditor"), {
+  ssr: false,
+});
 
 interface SolutionDraft {
   expectedAnswer: string;
@@ -29,6 +28,14 @@ interface SolutionDraft {
   commonMistakes: string;
   hints: Record<HintLevel, string>;
 }
+
+const EMPTY_SOLUTION_DRAFT: SolutionDraft = {
+  expectedAnswer: "",
+  referenceSolution: "",
+  gradingGuide: "",
+  commonMistakes: "",
+  hints: { 1: "", 2: "", 3: "", 4: "" },
+};
 
 function createEmptyQuestion(): QuestionDraft {
   return {
@@ -103,7 +110,11 @@ export default function AssignmentComposer({
   const router = useRouter();
   const isEditing = Boolean(assignmentId);
   const [classId, setClassId] = useState(
-    initial ? (classes.find((c) => c.name === initial.className)?.id ?? classes[0]?.id ?? "") : (classes[0]?.id ?? ""),
+    initial
+      ? (classes.find((c) => c.name === initial.className)?.id ??
+          classes[0]?.id ??
+          "")
+      : (classes[0]?.id ?? ""),
   );
   const [name, setName] = useState(initial?.name ?? "");
   const [description] = useState(initial?.description ?? "");
@@ -117,6 +128,7 @@ export default function AssignmentComposer({
     () => initial?.problem ?? createEmptyQuestion(),
   );
   const [draft, setDraft] = useState<SolutionDraft | null>(null);
+  const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
@@ -136,9 +148,9 @@ export default function AssignmentComposer({
       setLoading(null);
     }
   };
-  const [materials] = useState<
-    Array<{ filename: string; text: string }>
-  >(initial?.referenceMaterials ?? []);
+  const [materials] = useState<Array<{ filename: string; text: string }>>(
+    initial?.referenceMaterials ?? [],
+  );
 
   const updateQuestion = (patch: Partial<QuestionDraft>) => {
     setQuestion((previous) => ({ ...previous, ...patch }));
@@ -178,7 +190,9 @@ export default function AssignmentComposer({
               });
               const data = await response.json().catch(() => null);
               if (!response.ok) {
-                setAiMessage(data?.error?.message ?? "Không tải được ảnh vừa dán.");
+                setAiMessage(
+                  data?.error?.message ?? "Không tải được ảnh vừa dán.",
+                );
                 return;
               }
               options.setPath(data.path);
@@ -267,20 +281,54 @@ export default function AssignmentComposer({
         content: question.content,
         grade: classes.find((c) => c.id === classId)?.grade,
         topic: topic.trim() || undefined,
+        stream: true,
       }),
     });
-    const data = await response.json().catch(() => null);
-    if (!response.ok) {
+    if (!response.ok || !response.body) {
+      const data = await response.json().catch(() => null);
       throw new Error(data?.error?.message ?? "AI không tạo được lời giải.");
     }
-    const s = data.solution;
-    setDraft({
-      expectedAnswer: s.expectedAnswer,
-      referenceSolution: s.referenceSolution,
-      gradingGuide: s.gradingGuide,
-      commonMistakes: s.commonMistakes,
-      hints: { 1: s.hints[1], 2: s.hints[2], 3: s.hints[3], 4: s.hints[4] },
-    });
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines.filter(Boolean)) {
+        const event = JSON.parse(line);
+        if (event.error) throw new Error(event.error.message);
+        if (event.partial) {
+          setDraft({
+            ...EMPTY_SOLUTION_DRAFT,
+            expectedAnswer: event.partial.expectedAnswer,
+            referenceSolution: event.partial.referenceSolution.slice(
+              0,
+              event.partial.referenceSolution.lastIndexOf("\n") + 1,
+            ),
+          });
+        }
+        if (event.solution) {
+          const s = event.solution;
+          setDraft({
+            expectedAnswer: s.expectedAnswer,
+            referenceSolution: s.referenceSolution,
+            gradingGuide: s.gradingGuide,
+            commonMistakes: s.commonMistakes,
+            hints: {
+              1: s.hints[1],
+              2: s.hints[2],
+              3: s.hints[3],
+              4: s.hints[4],
+            },
+          });
+          return;
+        }
+      }
+    }
+    throw new Error("AI không tạo được lời giải.");
   };
 
   const confirmDraft = () => {
@@ -303,24 +351,20 @@ export default function AssignmentComposer({
 
   const solveWithAI = async () => {
     setAiMessage(null);
-    await run(
-      "AI đang giải bài…",
-      "Đang giải bài và kiểm chứng đáp án",
-      async () => {
-        try {
-          await fetchSolutionDraft();
-          setAiMessage(
-            "AI đã giải xong — thầy cô kiểm tra bản nháp ở cột xem trước rồi bấm ✓ Xác nhận.",
-          );
-        } catch (error) {
-          setAiMessage(
-            error instanceof Error
-              ? error.message
-              : "AI không tạo được lời giải.",
-          );
-        }
-      },
-    );
+    setStreaming(true);
+    try {
+      await fetchSolutionDraft();
+      setAiMessage(
+        "AI đã giải xong — thầy cô kiểm tra bản nháp ở cột xem trước rồi bấm ✓ Xác nhận.",
+      );
+    } catch (error) {
+      setDraft(null);
+      setAiMessage(
+        error instanceof Error ? error.message : "AI không tạo được lời giải.",
+      );
+    } finally {
+      setStreaming(false);
+    }
   };
 
   const submit = async (status: "draft" | "published") => {
@@ -398,7 +442,10 @@ export default function AssignmentComposer({
           const data = await response.json().catch(() => null);
 
           if (!response.ok) {
-            setError(data?.error?.message ?? "Không lưu được bài tập, vui lòng thử lại.");
+            setError(
+              data?.error?.message ??
+                "Không lưu được bài tập, vui lòng thử lại.",
+            );
             return;
           }
 
@@ -421,7 +468,9 @@ export default function AssignmentComposer({
     <div className="flex flex-col gap-6">
       {/* ===== Thông tin bài tập ===== */}
       <section className="flex flex-col gap-4 rounded-3xl border border-blue-100 bg-white px-6 py-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-blue-950">Thông tin bài tập</h2>
+        <h2 className="text-lg font-semibold text-blue-950">
+          Thông tin bài tập
+        </h2>
 
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-blue-900">Lớp áp dụng</span>
@@ -486,10 +535,10 @@ export default function AssignmentComposer({
                   />
                 </EditorBoundary>
                 <span className="text-xs text-blue-500">
-                  💡 Bấm &ldquo;∑ Công thức&rdquo; để chèn phân số, căn,
-                  hệ phương trình; bấm vào công thức trong bài để sửa trực tiếp;
-                  dán ảnh (Ctrl+V) là AI tự đọc đề bài +
-                  lời giải/đáp án nếu ảnh có sẵn.
+                  💡 Bấm &ldquo;∑ Công thức&rdquo; để chèn phân số, căn, hệ
+                  phương trình; bấm vào công thức trong bài để sửa trực tiếp;
+                  dán ảnh (Ctrl+V) là AI tự đọc đề bài + lời giải/đáp án nếu ảnh
+                  có sẵn.
                 </span>
               </div>
 
@@ -501,10 +550,8 @@ export default function AssignmentComposer({
                 aiButton={{
                   label: "AI đọc ảnh đề bài",
                   onClick: (path) =>
-                    run(
-                      "AI đang đọc ảnh đề bài…",
-                      undefined,
-                      () => readProblemImage(path),
+                    run("AI đang đọc ảnh đề bài…", undefined, () =>
+                      readProblemImage(path),
                     ),
                 }}
               />
@@ -517,7 +564,9 @@ export default function AssignmentComposer({
                   fallback={
                     <FormulaTextarea
                       value={question.expectedAnswer}
-                      onChange={(expectedAnswer) => updateQuestion({ expectedAnswer })}
+                      onChange={(expectedAnswer) =>
+                        updateQuestion({ expectedAnswer })
+                      }
                       placeholder="Đáp án hoặc kết quả cuối cùng..."
                       rows={2}
                       showPreview={false}
@@ -527,7 +576,9 @@ export default function AssignmentComposer({
                 >
                   <MathRichEditor
                     value={question.expectedAnswer}
-                    onChange={(expectedAnswer) => updateQuestion({ expectedAnswer })}
+                    onChange={(expectedAnswer) =>
+                      updateQuestion({ expectedAnswer })
+                    }
                     placeholder="Đáp án hoặc kết quả cuối cùng..."
                     ariaLabel="Đáp án chuẩn"
                     rows={2}
@@ -543,7 +594,9 @@ export default function AssignmentComposer({
                   fallback={
                     <FormulaTextarea
                       value={question.referenceSolution}
-                      onChange={(referenceSolution) => updateQuestion({ referenceSolution })}
+                      onChange={(referenceSolution) =>
+                        updateQuestion({ referenceSolution })
+                      }
                       placeholder="Mỗi dòng một phép biến đổi, tự xuống dòng... — hoặc dán ảnh lời giải (Ctrl+V) vào ô này"
                       rows={4}
                       showPreview={false}
@@ -554,7 +607,9 @@ export default function AssignmentComposer({
                 >
                   <MathRichEditor
                     value={question.referenceSolution}
-                    onChange={(referenceSolution) => updateQuestion({ referenceSolution })}
+                    onChange={(referenceSolution) =>
+                      updateQuestion({ referenceSolution })
+                    }
                     placeholder="Mỗi dòng một phép biến đổi, tự xuống dòng... — hoặc dán ảnh lời giải (Ctrl+V) vào ô này"
                     ariaLabel="Lời giải tham khảo"
                     rows={4}
@@ -609,10 +664,8 @@ export default function AssignmentComposer({
                     aiButton={{
                       label: "AI đọc ảnh lời giải",
                       onClick: (path) =>
-                        run(
-                          "AI đang đọc ảnh lời giải…",
-                          undefined,
-                          () => readSolutionImage(path),
+                        run("AI đang đọc ảnh lời giải…", undefined, () =>
+                          readSolutionImage(path),
                         ),
                     }}
                   />
@@ -625,7 +678,9 @@ export default function AssignmentComposer({
                       fallback={
                         <FormulaTextarea
                           value={question.gradingGuide}
-                          onChange={(gradingGuide) => updateQuestion({ gradingGuide })}
+                          onChange={(gradingGuide) =>
+                            updateQuestion({ gradingGuide })
+                          }
                           placeholder="Quy tắc tính điểm cho bài làm..."
                           rows={3}
                           showPreview={false}
@@ -635,7 +690,9 @@ export default function AssignmentComposer({
                     >
                       <MathRichEditor
                         value={question.gradingGuide}
-                        onChange={(gradingGuide) => updateQuestion({ gradingGuide })}
+                        onChange={(gradingGuide) =>
+                          updateQuestion({ gradingGuide })
+                        }
                         placeholder="Quy tắc tính điểm cho bài làm..."
                         ariaLabel="Hướng dẫn chấm"
                         rows={3}
@@ -651,7 +708,9 @@ export default function AssignmentComposer({
                       fallback={
                         <FormulaTextarea
                           value={question.commonMistakes}
-                          onChange={(commonMistakes) => updateQuestion({ commonMistakes })}
+                          onChange={(commonMistakes) =>
+                            updateQuestion({ commonMistakes })
+                          }
                           placeholder="Ví dụ: Nhầm dấu khi chuyển vế, quên chia cả hai vế..."
                           rows={3}
                           showPreview={false}
@@ -661,7 +720,9 @@ export default function AssignmentComposer({
                     >
                       <MathRichEditor
                         value={question.commonMistakes}
-                        onChange={(commonMistakes) => updateQuestion({ commonMistakes })}
+                        onChange={(commonMistakes) =>
+                          updateQuestion({ commonMistakes })
+                        }
                         placeholder="Ví dụ: Nhầm dấu khi chuyển vế, quên chia cả hai vế..."
                         ariaLabel="Các lỗi sai thường gặp"
                         rows={3}
@@ -682,7 +743,9 @@ export default function AssignmentComposer({
                           fallback={
                             <FormulaTextarea
                               value={question.hints[hint.level]}
-                              onChange={(value) => updateHint(hint.level, value)}
+                              onChange={(value) =>
+                                updateHint(hint.level, value)
+                              }
                               placeholder={`Nội dung gợi ý ${hint.label.toLowerCase()}...`}
                               rows={2}
                               showPreview={false}
@@ -706,8 +769,8 @@ export default function AssignmentComposer({
 
               <div className="rounded-2xl border border-amber-100 bg-amber-50/60 px-4 py-3 text-xs leading-relaxed text-amber-800">
                 ⚠️ Lời giải và đáp án do AI tạo chỉ là{" "}
-                <strong>tham khảo</strong> — thầy cô cần kiểm tra, xác nhận
-                và <strong>chịu trách nhiệm</strong> khi lưu.
+                <strong>tham khảo</strong> — thầy cô cần kiểm tra, xác nhận và{" "}
+                <strong>chịu trách nhiệm</strong> khi lưu.
               </div>
 
               {aiMessage ? (
@@ -754,7 +817,9 @@ export default function AssignmentComposer({
                   {draft ? (
                     <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2">
                       <span className="mb-1 inline-block rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                        Bản nháp AI — chưa lưu
+                        {streaming
+                          ? "AI đang viết lời giải…"
+                          : "Bản nháp AI — chưa lưu"}
                       </span>
                       <MathText
                         text={draft.referenceSolution}
@@ -796,7 +861,14 @@ export default function AssignmentComposer({
                   )}
                 </section>
 
-                {draft ? (
+                {streaming ? (
+                  <p
+                    role="status"
+                    className="animate-pulse text-xs font-medium text-amber-700"
+                  >
+                    AI đang giải và kiểm chứng đáp án…
+                  </p>
+                ) : draft ? (
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"

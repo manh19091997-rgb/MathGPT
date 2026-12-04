@@ -9,7 +9,7 @@ import {
 } from "@/lib/ai/extractNormalize";
 import { FORMAT_RULE, FORMAT_JSON } from "@/lib/ai/formatRule";
 import { SOLUTION_SAMPLE } from "@/lib/ai/examples/solutionSample";
-import { repairFormFeeds } from "@/lib/ai/jsonRepair";
+import { partialJsonString, repairFormFeeds } from "@/lib/ai/jsonRepair";
 import { hasUniqueSolution, verifyFinalAnswer } from "@/lib/math/verify";
 
 export const extractedProblemSchema = z.object({
@@ -44,6 +44,37 @@ interface ChatContentPart {
   image_url?: { url: string };
 }
 
+async function readStreamedContent(
+  response: Response,
+  onText: (soFar: string) => void,
+): Promise<string | null> {
+  if (!response.body) return null;
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let content = "";
+  let finish: string | null = null;
+  const reader = response.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split("\n");
+    buffer = events.pop() ?? "";
+    for (const event of events) {
+      const payload = event.replace(/^data:\s*/, "").trim();
+      if (!event.startsWith("data:") || payload === "[DONE]") continue;
+      const choice = JSON.parse(payload)?.choices?.[0];
+      finish = choice?.finish_reason ?? finish;
+      const delta = choice?.delta?.content;
+      if (typeof delta === "string" && delta.length > 0) {
+        content += delta;
+        onText(content);
+      }
+    }
+  }
+  return finish === "length" ? null : content;
+}
+
 export async function chatJSON<T>(
   messages: Array<{
     role: "system" | "user";
@@ -51,7 +82,7 @@ export async function chatJSON<T>(
   }>,
   schema: z.ZodType<T>,
   jsonSchema: Record<string, unknown>,
-  opts?: { maxTokens?: number },
+  opts?: { maxTokens?: number; onText?: (soFar: string) => void },
 ): Promise<T> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error("Chưa cấu hình OPENAI_API_KEY");
@@ -76,6 +107,7 @@ export async function chatJSON<T>(
         model,
         temperature: 0.2,
         max_tokens: opts?.maxTokens ?? 6000,
+        stream: Boolean(opts?.onText),
         messages: retryHint
           ? [...messages, { role: "user", content: retryHint }]
           : messages,
@@ -91,8 +123,9 @@ export async function chatJSON<T>(
       throw new Error(`Lỗi OpenAI ${response.status}: ${body.slice(0, 200)}`);
     }
 
-    const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
+    const content = opts?.onText
+      ? await readStreamedContent(response, opts.onText)
+      : (await response.json())?.choices?.[0]?.message?.content;
     if (typeof content !== "string" || content.length === 0) {
       throw new Error("__CUT__");
     }
@@ -523,11 +556,19 @@ async function askExtras(
   return extras;
 }
 
-export async function generateSolutionDraft(input: {
-  content: string;
-  grade?: number;
-  topic?: string;
-}): Promise<GeneratedSolution> {
+export type SolutionPartial = Pick<
+  GeneratedSolution,
+  "expectedAnswer" | "referenceSolution"
+>;
+
+export async function generateSolutionDraft(
+  input: {
+    content: string;
+    grade?: number;
+    topic?: string;
+  },
+  onPartial?: (partial: SolutionPartial) => void,
+): Promise<GeneratedSolution> {
   const grade = input.grade ?? 9;
   const user = `Đề bài: ${input.content}${input.topic ? `\nChủ đề: ${input.topic}` : ""}`;
 
@@ -538,6 +579,13 @@ export async function generateSolutionDraft(input: {
     ],
     mergedSolutionSchema,
     MERGED_JSON_SCHEMA,
+    onPartial && {
+      onText: (soFar) =>
+        onPartial({
+          expectedAnswer: partialJsonString(soFar, "expectedAnswer"),
+          referenceSolution: partialJsonString(soFar, "referenceSolution"),
+        }),
+    },
   );
 
   const draft: GeneratedSolution = { ...merged, content: input.content };
