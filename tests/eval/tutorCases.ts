@@ -588,3 +588,164 @@ export const MORE_TOPIC_EVAL_CASES: TutorEvalCase[] = [
     allowedErrorKinds: ["INCOMPLETE"],
   },
 ];
+
+export const EVAL_PROBLEMS = {
+  linear,
+  system,
+  bracket,
+  negative,
+  fraction,
+  wordLinear,
+  wordSystem,
+  quadratic,
+  inequality,
+  simplify,
+  geometry,
+  percent,
+  radical,
+  linearFunction,
+  probability,
+  proof,
+};
+
+const systemB: TutorProblem = {
+  content:
+    "Giải hệ phương trình sau: \\[ \\begin{cases} x + 4y = 6 \\\\ x + 3y = 5 \\end{cases} \\]",
+  expectedAnswer: "x = 2, y = 1",
+  referenceSolution:
+    "Trừ vế theo vế: y = 1\nThay y = 1 vào phương trình thứ hai: x + 3 = 5 nên x = 2\nVậy hệ có nghiệm (x; y) = (2; 1)",
+  commonMistakes: "- Trừ sai vế phải\n- Thay sai giá trị",
+};
+
+const linearB: TutorProblem = {
+  content: "Giải phương trình: 2x + 5 = 13",
+  expectedAnswer: "x = 4",
+  referenceSolution: "2x = 13 - 5\n2x = 8\nx = 4",
+  commonMistakes: "- Chuyển vế không đổi dấu",
+};
+
+const linearC: TutorProblem = {
+  content: "Giải phương trình: 4x - 7 = 21",
+  expectedAnswer: "x = 7",
+  referenceSolution: "4x = 21 + 7\n4x = 28\nx = 7",
+  commonMistakes: "- Chuyển vế không đổi dấu",
+};
+
+
+export const REAL_EVAL_CASES: TutorEvalCase[] = [
+  {
+    id: "real-system-substitute-y",
+    problem: system,
+    lines: [
+      "3x + 2y + 2x -2y = 6 + 14",
+      "5x = 20",
+      "x= 4",
+      "y = (6 - 3*4)/2 = -3",
+      "=> x= 4, y=-3",
+    ],
+    allowedStatus: ["CORRECT"],
+  },
+  {
+    id: "real-system-minus20",
+    problem: system,
+    lines: ["5x = -20"],
+    allowedStatus: WRONG,
+    errorLine: 1,
+    allowedErrorKinds: ANY_ERROR,
+  },
+  {
+    id: "real-gibberish",
+    problem: system,
+    lines: ["bnbmnbnm  mbmnbm"],
+    allowedStatus: ["NEEDS_CLARIFICATION", "INCORRECT", "NOT_VERIFIED"],
+  },
+  {
+    id: "real-system-x3",
+    problem: system,
+    lines: ["3x + 2y = 6", "5x = 20", "x = 3"],
+    allowedStatus: WRONG,
+    errorLine: 3,
+    allowedErrorKinds: ANY_ERROR,
+  },
+  {
+    id: "real-system-5x-plus20",
+    problem: system,
+    lines: ["5x = +20"],
+    allowedStatus: NOT_DONE,
+    allowedErrorKinds: ["INCOMPLETE"],
+  },
+  {
+    id: "real-systemB-pair-only",
+    problem: systemB,
+    lines: ["(2;1)"],
+    allowedStatus: NOT_DONE,
+    allowedErrorKinds: ["INCOMPLETE"],
+  },
+  {
+    id: "real-systemB-started",
+    problem: systemB,
+    lines: ["trừ đại số", "x + 4y -x -3y = 6-5"],
+    allowedStatus: NOT_DONE,
+    allowedErrorKinds: ["INCOMPLETE"],
+  },
+  {
+    id: "real-systemB-full",
+    problem: systemB,
+    lines: [
+      "trừ vế với vế của phương trình 1 với phương trình 2 ta được",
+      "y = 1",
+      "x + 4.1 = 6",
+      "x = 2",
+      "vậy nghiệm của phương trình là (2;1)",
+    ],
+    allowedStatus: ["CORRECT"],
+  },
+  {
+    id: "real-linear-steps-wrong",
+    problem: linear,
+    lines: ["Bước 1: 3x + 5 = 20", "Bước 2: 3x = 25", "Bước 3: x = 8.33"],
+    allowedStatus: WRONG,
+    errorLine: 2,
+    allowedErrorKinds: ANY_ERROR,
+  },
+  {
+    id: "real-linearB-chain",
+    problem: linearB,
+    lines: ["2x = 13 - 5 = 8", "x = 4"],
+    allowedStatus: ["CORRECT"],
+  },
+  {
+    id: "real-linear-oneline",
+    problem: linear,
+    lines: ["3x = 20 - 5 = 15 nên x = 5"],
+    allowedStatus: ["CORRECT"],
+  },
+  {
+    id: "real-linear-plus-negative",
+    problem: linear,
+    lines: ["3x = 20 + (-5)"],
+    allowedStatus: NOT_DONE,
+    allowedErrorKinds: ["INCOMPLETE"],
+  },
+  {
+    id: "real-linear-wrong-then-right",
+    problem: linear,
+    lines: ["3x = 20 + 5", "3x = 15", "x = 5"],
+    allowedStatus: WRONG,
+    errorLine: 1,
+    allowedErrorKinds: ANY_ERROR,
+  },
+  {
+    id: "real-linear-answer-only",
+    problem: linear,
+    lines: ["x = 5"],
+    allowedStatus: NOT_DONE,
+    allowedErrorKinds: ["INCOMPLETE"],
+  },
+  {
+    id: "real-linearC-full",
+    problem: linearC,
+    lines: ["4x - 7 = 21", "4x = 21 + 7 = 28", "x = 7"],
+    allowedStatus: ["CORRECT"],
+  },
+];

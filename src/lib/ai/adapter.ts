@@ -37,6 +37,7 @@ export interface AnalyzeAnswerContext {
   errorRepeatCount: number;
   maxHintLevel: number;
   referenceMaterials: Array<{ filename: string; text: string }>;
+  lineFacts?: string[];
 }
 
 interface ChatJSONArgs {
@@ -226,6 +227,12 @@ function buildUserPrompt(context: AnalyzeAnswerContext): string {
       : `CHƯA XÁC ĐỊNH ĐƯỢC DÒNG NÀO CÓ LỖI CHẮC CHẮN — nếu em có nhận ra chỗ sai thì điền errorLine bằng số dòng, ngược lại để null.`,
     `KẾT QUẢ KIỂM CHỨNG TOÁN HỌC (sự thật, không được cãi): ${context.verification.detail}`,
     `Trạng thái kiểm chứng: ${context.verification.status === "verified" ? "ĐÃ XÁC NHẬN BÀI LÀM ĐÚNG" : context.verification.status === "partial" ? "KIỂM CHỨNG MỘT PHẦN" : "CHƯA XÁC NHẬN ĐƯỢC"}`,
+    ...(context.lineFacts?.length
+      ? [
+          "KIỂM TỪNG DÒNG BẰNG MÁY (sự thật, không được cãi — dòng ghi ĐÚNG thì KHÔNG được bắt lỗi dòng đó):",
+          ...context.lineFacts.map((fact) => `  ${fact}`),
+        ]
+      : []),
     `SỐ LẦN DÒNG NÀY ĐÃ BÁO SAI: ${context.errorRepeatCount} (chọn mức gợi ý theo quy tắc ladder ở system prompt)`,
     "",
     `CẤP GỢI Ý ĐƯỢC PHÉP TỐI ĐA: ${hintLabels[context.maxHintLevel] ?? context.maxHintLevel}`,

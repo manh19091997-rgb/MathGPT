@@ -57,7 +57,7 @@ export function verifySolution(input: {
   previousContent?: string;
   isFinalLine?: boolean;
 }): VerificationOutcome {
-  const step = input.content.trim();
+  const step = withoutStepLabel(input.content);
   if (step.length === 0) return UNVERIFIED;
 
   const isFinal = input.isFinalLine !== false;
@@ -102,7 +102,9 @@ export function verifySolution(input: {
     };
   }
 
-  const solutionValue = extractSolutionValue(step);
+  const solutionValue = isSystemQuestion(input.questionText ?? "")
+    ? null
+    : extractSolutionValue(step);
   if (solutionValue !== null) {
     const value = asRational(solutionValue);
     const questionEquation = findEquation(input.questionText ?? "");
@@ -637,20 +639,50 @@ export function solveEquationText(equationText: string): string | null {
   return `x = ${rToString(solution.unique)}`;
 }
 
+const STEP_LABEL = /^\s*(?:bước|b)\s*\d+\s*[:.)]\s*/i;
+const DOT_PRODUCT = /(\d)\.(\d)/g;
+const HAS_DOT_PRODUCT = /\d\.\d/;
+
+function withoutStepLabel(text: string): string {
+  return text.trim().replace(STEP_LABEL, "");
+}
+
+function verifyLineAsWritten(input: {
+  content: string;
+  questionText?: string;
+  previousContent?: string;
+  isFinalLine?: boolean;
+}): VerificationOutcome {
+  const content = withoutStepLabel(input.content);
+  const previousContent =
+    input.previousContent === undefined
+      ? undefined
+      : withoutStepLabel(input.previousContent);
+  if (input.isFinalLine !== false) {
+    const final = verifyFinalAnswer({
+      questionText: input.questionText ?? "",
+      finalAnswer: content,
+    });
+    if (final.status === "verified" || final.definiteError) return final;
+  }
+  return verifySolution({ ...input, content, previousContent });
+}
+
 export function verifyAnswerLine(input: {
   content: string;
   questionText?: string;
   previousContent?: string;
   isFinalLine?: boolean;
 }): VerificationOutcome {
-  if (input.isFinalLine !== false) {
-    const final = verifyFinalAnswer({
-      questionText: input.questionText ?? "",
-      finalAnswer: input.content,
-    });
-    if (final.status === "verified" || final.definiteError) return final;
+  const outcome = verifyLineAsWritten(input);
+  if (!outcome.definiteError || !HAS_DOT_PRODUCT.test(input.content)) {
+    return outcome;
   }
-  return verifySolution(input);
+  const asProduct = verifyLineAsWritten({
+    ...input,
+    content: input.content.replace(DOT_PRODUCT, "$1*$2"),
+  });
+  return asProduct.definiteError ? outcome : asProduct;
 }
 
 export function firstWrongLine(

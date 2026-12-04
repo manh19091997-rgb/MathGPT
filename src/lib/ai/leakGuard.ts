@@ -30,14 +30,14 @@ export function stripAnswerLeak(
   const norm = (value: string) => value.replace(/\s+/g, "").toLowerCase();
   const allow = norm(allowed);
   const secretNums = secrets
-    ? [
-        ...new Set(numsIn(secrets.expectedAnswer)),
-      ].filter((n) => !hasNum(secrets.studentLines, n))
+    ? [...new Set(numsIn(secrets.expectedAnswer))].filter(
+        (n) => !hasNum(secrets.studentLines, n),
+      )
     : [];
   const signedSecrets = secrets
-    ? [
-        ...new Set(signedNumsIn(secrets.expectedAnswer)),
-      ].filter((n) => !hasSignedNum(secrets.studentLines, n))
+    ? [...new Set(signedNumsIn(secrets.expectedAnswer))].filter(
+        (n) => !hasSignedNum(secrets.studentLines, n),
+      )
     : [];
 
   const cleanStr = (text: string): string => {
@@ -46,17 +46,18 @@ export function stripAnswerLeak(
     );
     for (const n of signedSecrets) {
       out = out.replace(
-        new RegExp(`(?<![\\d.])${n.replace(/\./g, "\\.")}(?!\\d|\\.(?=\\d))`, "g"),
+        new RegExp(
+          `(?<![\\d.])${n.replace(/\./g, "\\.")}(?!\\d|\\.(?=\\d))`,
+          "g",
+        ),
         CUT,
       );
     }
     if (secretNums.length > 0) {
-      out = out.replace(
-        FRAC_PATTERN,
-        (match, a: string, b: string) =>
-          secretNums.includes(String(+(Number(a) / Number(b)).toFixed(4)))
-            ? CUT
-            : match,
+      out = out.replace(FRAC_PATTERN, (match, a: string, b: string) =>
+        secretNums.includes(String(+(Number(a) / Number(b)).toFixed(4)))
+          ? CUT
+          : match,
       );
       for (const n of secretNums) {
         out = out.replace(
@@ -86,29 +87,38 @@ const SENTENCE_BREAK = /(?<=[.!?…])\s+/;
 const LEAK_FALLBACK_COMMENT =
   "Bài làm của em còn chỗ chưa đúng — em xem lại từng bước nhé.";
 
+export function isLeaking(text: string, secret: SecretContext): boolean {
+  return (
+    leaks(text, secret) ||
+    leaksCalc(text, secret) ||
+    leaksIntermediate(text, secret)
+  );
+}
+
+export function dropLeakingText(
+  text: string,
+  secret: SecretContext,
+): string | null {
+  const lines = text
+    .split("\n")
+    .map((line) =>
+      line
+        .split(SENTENCE_BREAK)
+        .filter((sentence) => !isLeaking(sentence, secret))
+        .join(" ")
+        .trim(),
+    )
+    .filter(Boolean);
+  return lines.length ? lines.join("\n") : null;
+}
+
 export function dropLeakingSentences(
   feedback: TutorFeedback,
   secret: SecretContext,
 ): TutorFeedback {
   if (feedback.stepStatus === "CORRECT") return feedback;
-  const leaking = (sentence: string): boolean =>
-    leaks(sentence, secret) ||
-    leaksCalc(sentence, secret) ||
-    leaksIntermediate(sentence, secret);
-  const keep = (text: string | null): string | null => {
-    if (text === null) return null;
-    const lines = text
-      .split("\n")
-      .map((line) =>
-        line
-          .split(SENTENCE_BREAK)
-          .filter((sentence) => !leaking(sentence))
-          .join(" ")
-          .trim(),
-      )
-      .filter(Boolean);
-    return lines.length ? lines.join("\n") : null;
-  };
+  const keep = (text: string | null): string | null =>
+    text === null ? null : dropLeakingText(text, secret);
   return {
     ...feedback,
     comment: keep(feedback.comment) ?? LEAK_FALLBACK_COMMENT,

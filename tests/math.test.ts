@@ -706,3 +706,34 @@ describe("hasUniqueSolution — chặn đáp án 'vô nghiệm' sai", () => {
     expect(hasUniqueSolution("Tính BC")).toBe(false);
   });
 });
+
+describe("cách viết thật của học sinh", () => {
+  const sys =
+    "Giải hệ phương trình sau bằng phương pháp cộng đại số: 3x + 2y = 6 và 2x - 2y = 14";
+
+  it("tiền tố Bước n: không cản kiểm chứng", () => {
+    const r = analyzeAnswerText(
+      "Bước 1: 3x + 5 = 20\nBước 2: 3x = 25\nBước 3: x = 8.33",
+      "Giải phương trình: $3x + 5 = 20$",
+    );
+    expect(r.verification.definiteError).toBe(true);
+    expect(r.errorLine).toBe("Bước 2: 3x = 25");
+  });
+
+  it("đề là hệ: dòng x = 3 sai nghiệm bị bắt", () => {
+    const r = analyzeAnswerText("3x + 2y = 6\n5x = 20\nx = 3", sys);
+    expect(r.errorLine).toBe("x = 3");
+  });
+
+  it("dấu chấm giữa hai số đọc là phép nhân khi cách đọc thập phân sai", () => {
+    const r = analyzeAnswerText(
+      "2x = 13 - 5\nx = 8 : 2\nx = 2.2",
+      "Giải phương trình: 2x + 5 = 13",
+    );
+    expect(r.verification.definiteError).toBe(false);
+    expect(
+      analyzeAnswerText("2x = 8\nx = 2.5", "Giải phương trình: 2x + 5 = 13")
+        .verification.definiteError,
+    ).toBe(true);
+  });
+});

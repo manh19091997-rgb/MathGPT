@@ -24,6 +24,7 @@ import {
 import { saveProgressForStudent } from "@/lib/db/submissions";
 import { dropLeakingSentences, stripAnswerLeak } from "@/lib/ai/leakGuard";
 import { analyzeAnswerText } from "@/lib/math/verify";
+import { lineFacts } from "@/lib/tutor/facts";
 
 export interface AnalyzeResult {
   feedback: TutorFeedback;
@@ -92,6 +93,7 @@ export async function analyzeStudentAnswer(
         errorRepeatCount,
         maxHintLevel: Math.min(context.maxHintLevel, 3),
         referenceMaterials: context.referenceMaterials,
+        lineFacts: lineFacts(lines, context.problemContent),
       });
       aiUsed = true;
     } catch {
