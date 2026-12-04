@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyAnswerOnlyFeedback,
+  applyMissingConclusion,
   isAnswerOnlyWork,
 } from "@/lib/ai/feedback";
 import type { VerificationOutcome } from "@/lib/math/verify";
@@ -11,7 +12,8 @@ const verified: VerificationOutcome = {
   method: "system_substitution",
   status: "verified",
   definiteError: false,
-  detail: "Thay (x = 4, y = -3) vào hệ: cả hai phương trình thỏa — nghiệm đúng.",
+  detail:
+    "Thay (x = 4, y = -3) vào hệ: cả hai phương trình thỏa — nghiệm đúng.",
 };
 
 describe("isAnswerOnlyWork — nhận diện chỉ đáp án, không lời giải", () => {
@@ -89,11 +91,7 @@ describe("applyAnswerOnlyFeedback — đáp án đúng nhưng thiếu lời gi�
       comment: "Em viết thêm các bước giúp thầy/cô nhé.",
       guidingQuestion: "Bước đầu tiên em làm gì?",
     });
-    const result = applyAnswerOnlyFeedback(
-      input,
-      verified,
-      ["x = 4, y = -3"],
-    );
+    const result = applyAnswerOnlyFeedback(input, verified, ["x = 4, y = -3"]);
     expect(result).toEqual(input);
   });
 
@@ -125,5 +123,59 @@ describe("isAnswerOnlyWork — vế phải còn phép tính là bước giải",
     expect(isAnswerOnlyWork(["x = 25/3"])).toBe(true);
     expect(isAnswerOnlyWork(["x = +-5"])).toBe(true);
     expect(isAnswerOnlyWork(["x = 4; y = -3"])).toBe(true);
+  });
+});
+
+describe("applyMissingConclusion — hệ đúng nhưng thiếu dòng kết luận", () => {
+  const sys =
+    "Giải hệ: $$\\begin{cases} 3x + 2y = 6 \\\\ 2x - 2y = 14 \\end{cases}$$";
+  const correct = makeFeedback({
+    stepStatus: "CORRECT",
+    comment: "Bài làm của em đúng rồi nhé!",
+    verificationStatus: "verified",
+  });
+  const steps = ["5x = 20", "x = 4", "12 + 2y = 6", "2y = -6", "y = -3"];
+
+  it("dòng cuối chỉ có một ẩn → PARTIALLY + INCOMPLETE, không nêu số", () => {
+    const result = applyMissingConclusion(correct, verified, steps, sys);
+    expect(result.stepStatus).toBe("PARTIALLY_CORRECT");
+    expect(result.errorKind).toBe("INCOMPLETE");
+    expect(result.comment).toMatch(/kết luận/);
+    expect(result.comment).not.toMatch(/-3|4/);
+    expect(result.guidingQuestion).not.toBeNull();
+  });
+
+  it("có dòng kết luận đủ hai ẩn → giữ nguyên", () => {
+    for (const last of [
+      "Vậy x = 4, y = -3",
+      "Vậy hệ có nghiệm (x; y) = (4; -3)",
+    ]) {
+      expect(
+        applyMissingConclusion(correct, verified, [...steps, last], sys),
+      ).toBe(correct);
+    }
+  });
+
+  it("đề không phải hệ hoặc chưa kiểm chứng đúng → giữ nguyên", () => {
+    expect(
+      applyMissingConclusion(
+        correct,
+        verified,
+        ["3x = 15", "x = 5"],
+        "Giải phương trình: 3x + 5 = 20",
+      ),
+    ).toBe(correct);
+    const unverified = { ...verified, status: "unverified" as const };
+    expect(applyMissingConclusion(correct, unverified, steps, sys)).toBe(
+      correct,
+    );
+  });
+
+  it("AI đã chấm INCOMPLETE → giữ nhận xét của AI", () => {
+    const ai = makeFeedback({
+      stepStatus: "PARTIALLY_CORRECT",
+      errorKind: "INCOMPLETE",
+    });
+    expect(applyMissingConclusion(ai, verified, steps, sys)).toBe(ai);
   });
 });

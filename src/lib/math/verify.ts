@@ -331,6 +331,10 @@ export function verifyFinalAnswer(input: {
   return UNVERIFIED;
 }
 
+export function isSystemQuestion(text: string): boolean {
+  return findEquations(text).length >= 2;
+}
+
 function findEquations(text: string): string[] {
   const allowed = /[0-9a-zA-Z(),+\-*/^:. ]/;
   const found: string[] = [];
@@ -388,7 +392,9 @@ function impliedByQuestionSystem(eq: Lin, questionText: string): boolean | null 
 function isAnswerForm(text: string): boolean {
   const parts = text.split("=");
   if (parts.length !== 2) return true;
-  return /(?<![0-9A-Za-z])[A-Za-z]$/.test(parts[0].trim());
+  return /(?<![0-9A-Za-z])[A-Za-z]$|\(\s*[A-Za-z]\s*[;,]\s*[A-Za-z]\s*\)$/.test(
+    parts[0].trim(),
+  );
 }
 
 function checkSystemAnswer(

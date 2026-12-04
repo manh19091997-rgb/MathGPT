@@ -10,7 +10,10 @@ import {
   reconcileFeedback,
   type TutorFeedback,
 } from "@/lib/ai/adapter";
-import { applyAnswerOnlyFeedback } from "@/lib/ai/feedback";
+import {
+  applyAnswerOnlyFeedback,
+  applyMissingConclusion,
+} from "@/lib/ai/feedback";
 import type { CurrentStudent } from "@/lib/auth/studentSession";
 import {
   countWrongFeedbacks,
@@ -101,6 +104,12 @@ export async function analyzeStudentAnswer(
 
   feedback = reconcileFeedback(feedback, verification);
   feedback = applyAnswerOnlyFeedback(feedback, verification, lines);
+  feedback = applyMissingConclusion(
+    feedback,
+    verification,
+    lines,
+    context.problemContent,
+  );
   feedback = stripAnswerLeak(
     feedback,
     [context.problemContent, ...lines].join("\n"),

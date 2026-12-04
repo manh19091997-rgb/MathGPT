@@ -1,7 +1,10 @@
 import { z } from "zod";
 
-import type { VerificationOutcome } from "@/lib/math/verify.ts";
-
+import {
+  isSystemQuestion,
+  verifyFinalAnswer,
+  type VerificationOutcome,
+} from "@/lib/math/verify";
 
 export const TUTOR_STEP_STATUSES = [
   "CORRECT",
@@ -91,7 +94,8 @@ export function reconcileFeedback(
     const presentationOnly =
       feedback.errorKind === "PRESENTATION_ERROR" ||
       feedback.errorKind === "INCOMPLETE" ||
-      (feedback.stepStatus === "PARTIALLY_CORRECT" && feedback.errorKind === null);
+      (feedback.stepStatus === "PARTIALLY_CORRECT" &&
+        feedback.errorKind === null);
 
     if (feedback.stepStatus === "INCORRECT" || !presentationOnly) {
       return {
@@ -135,12 +139,13 @@ export function reconcileFeedback(
 function isAssignmentLine(line: string): boolean {
   const idx = line.indexOf("=");
   if (idx < 0) return false;
-  if (!/(?<![0-9A-Za-z])[A-Za-z]$/.test(line.slice(0, idx).trim())) return false;
+  if (!/(?<![0-9A-Za-z])[A-Za-z]$/.test(line.slice(0, idx).trim()))
+    return false;
   return line
     .slice(idx + 1)
     .split(/[,;]/)
     .every((part, i) => {
-      const value = (i === 0 ? part : part.split("=").pop() ?? "")
+      const value = (i === 0 ? part : (part.split("=").pop() ?? ""))
         .trim()
         .replace(/^[-+\s]+/, "");
       return !/[-+*×÷:=^]|\\cdot|\\times/.test(value);
@@ -177,11 +182,39 @@ export function applyAnswerOnlyFeedback(
   };
 }
 
+const MISSING_CONCLUSION_COMMENT =
+  "Các bước của em đúng rồi! Em chỉ còn thiếu dòng kết luận — hãy viết nghiệm của hệ (giá trị của cả hai ẩn) ở cuối bài nhé.";
+const MISSING_CONCLUSION_QUESTION =
+  "Hệ phương trình có nghiệm là gì? Em viết một câu kết luận ở cuối bài nhé.";
+
+export function applyMissingConclusion(
+  feedback: TutorFeedback,
+  verification: VerificationOutcome,
+  lines: readonly string[],
+  questionText: string,
+): TutorFeedback {
+  if (verification.status !== "verified") return feedback;
+  if (feedback.errorKind === "INCOMPLETE") return feedback;
+  if (!isSystemQuestion(questionText)) return feedback;
+  const lastLine = lines[lines.length - 1] ?? "";
+  const concluded = verifyFinalAnswer({ questionText, finalAnswer: lastLine });
+  if (concluded.status === "verified") return feedback;
+  return {
+    ...feedback,
+    stepStatus: "PARTIALLY_CORRECT",
+    errorKind: "INCOMPLETE",
+    errorLocation: null,
+    errorLine: null,
+    comment: MISSING_CONCLUSION_COMMENT,
+    explanation: null,
+    guidingQuestion: MISSING_CONCLUSION_QUESTION,
+    nextHint: null,
+  };
+}
+
 const PART_LABEL = /(?:phần\s+đúng|phần\s+sai|nguyên nhân)/i;
 
-export function ensureExplanationLines(
-  feedback: TutorFeedback,
-): TutorFeedback {
+export function ensureExplanationLines(feedback: TutorFeedback): TutorFeedback {
   if (!feedback.explanation || !PART_LABEL.test(feedback.explanation)) {
     return feedback;
   }
