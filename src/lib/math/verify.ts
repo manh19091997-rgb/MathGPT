@@ -64,6 +64,8 @@ export function verifySolution(input: {
 
   const lines = step
     .split(/\r?\n/)
+    .flatMap((line) => line.split(CONNECTOR))
+    .flatMap(expandNumericChain)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 
@@ -642,6 +644,20 @@ export function solveEquationText(equationText: string): string | null {
 const STEP_LABEL = /^\s*(?:bước|b)\s*\d+\s*[:.)]\s*/i;
 const DOT_PRODUCT = /(\d)\.(\d)/g;
 const HAS_DOT_PRODUCT = /\d\.\d/;
+
+const CONNECTOR = /\s+(?:nên|suy ra|do đó)\s+|\s*(?:=>|⇒|⟹)\s*/i;
+
+const BARE_NAME = /^[\s$]*[\p{L}Δ][\p{L}\d_]*[\s$]*$/u;
+
+function expandNumericChain(line: string): string[] {
+  const parts = line.split("=");
+  if (parts.length < 3 || BARE_NAME.test(parts[0])) return [line];
+  const tail = parts.slice(1);
+  if (!tail.every((part) => evaluateArithmetic(part.replace(/\$/g, "")))) {
+    return [line];
+  }
+  return tail.map((part) => `${parts[0].trim()} = ${part.trim()}`);
+}
 
 function withoutStepLabel(text: string): string {
   return text.trim().replace(STEP_LABEL, "");

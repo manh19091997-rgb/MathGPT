@@ -708,6 +708,30 @@ describe("hasUniqueSolution — chặn đáp án 'vô nghiệm' sai", () => {
 });
 
 describe("cách viết thật của học sinh", () => {
+  it("giải gọn một dòng bằng chuỗi = và chữ 'nên'", () => {
+    const q = "Giải phương trình: 3x + 5 = 20";
+    expect(
+      analyzeAnswerText("3x = 20 - 5 = 15 nên x = 5", q).verification.status,
+    ).toBe("verified");
+    expect(
+      analyzeAnswerText("3x = 20 + 5 = 25 nên x = 5", q).verification
+        .definiteError,
+    ).toBe(true);
+  });
+
+  it("chuỗi = với vế trái là tên (Δ, x1) không bị đọc thành phương trình", () => {
+    const work = [
+      "Δ = 25 - 24 = 1",
+      "x1 = (5 + 1)/2 = 3",
+      "x2 = (5 - 1)/2 = 2",
+      "Vậy phương trình có hai nghiệm x = 2; x = 3",
+    ].join("\n");
+    expect(
+      analyzeAnswerText(work, "Giải phương trình: $x^2 - 5x + 6 = 0$")
+        .verification.definiteError,
+    ).toBe(false);
+  });
+
   const sys =
     "Giải hệ phương trình sau bằng phương pháp cộng đại số: 3x + 2y = 6 và 2x - 2y = 14";
 
