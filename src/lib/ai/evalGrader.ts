@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { evalSystem, filterErrors, resolveFinalCorrect } from "@/lib/ai/evalRules";
+import { TUTOR_ERROR_KINDS } from "@/lib/ai/feedback";
 import { chatJSON } from "@/lib/ai/vision";
 import { verifyFinalAnswer } from "@/lib/math/verify";
 import type { CurrentStudent } from "@/lib/auth/studentSession";
@@ -13,6 +14,8 @@ const evalSchema = z.object({
   score: z.number().min(0).max(10),
   final_correct: z.boolean(),
   errors: z.array(z.string()),
+  error_kind: z.enum(TUTOR_ERROR_KINDS).nullable(),
+  error_location: z.string().nullable(),
 });
 
 const EVAL_JSON_SCHEMA: Record<string, unknown> = {
@@ -21,8 +24,16 @@ const EVAL_JSON_SCHEMA: Record<string, unknown> = {
     score: { type: "number" },
     final_correct: { type: "boolean" },
     errors: { type: "array", items: { type: "string" } },
+    error_kind: { type: ["string", "null"], enum: [...TUTOR_ERROR_KINDS, null] },
+    error_location: { type: ["string", "null"] },
   },
-  required: ["score", "final_correct", "errors"],
+  required: [
+    "score",
+    "final_correct",
+    "errors",
+    "error_kind",
+    "error_location",
+  ],
   additionalProperties: false,
 };
 
@@ -100,6 +111,8 @@ export async function gradeSubmissionAI(
       evaluated.final_correct,
       verifications,
     );
+    const errorKind =
+      finalCorrect && evaluated.score >= 10 ? null : evaluated.error_kind;
 
     const { error } = await service.from("submission_evals").upsert(
       {
@@ -109,6 +122,10 @@ export async function gradeSubmissionAI(
           : Math.min(evaluated.score, 5),
         final_correct: finalCorrect,
         errors,
+        error_kind: errorKind,
+        error_location: errorKind
+          ? (evaluated.error_location?.trim().slice(0, 300) ?? null)
+          : null,
         hint_count: Math.min(hintCount ?? 0, 32767),
         ai_used: true,
       },

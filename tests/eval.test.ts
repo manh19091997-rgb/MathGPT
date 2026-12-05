@@ -72,7 +72,7 @@ describe("evalSystem — prompt chấm thang 10", () => {
     expect(p).toContain("thang điểm 0–10");
     expect(p).toContain("chấm đến đúng chỗ đó");
     expect(p).toContain("final_correct = false");
-    expect(p).toContain('{"score":n,"final_correct":bool,"errors":[string]}');
+    expect(p).toContain('{"score":n,"final_correct":bool,"errors":[string],"error_kind":string|null,"error_location":string|null}');
     expect(p).not.toContain("Rubric");
   });
 

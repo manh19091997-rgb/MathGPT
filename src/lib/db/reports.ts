@@ -101,7 +101,7 @@ type AnyRow = any;
 function selectSubmissionsWithProcess(): string {
   return `id, status, score, grading_note, submitted_at, created_at, answer,
     class_members(id, display_name, joined_at, is_active),
-    submission_evals(score, final_correct, errors, hint_count),
+    submission_evals(score, final_correct, errors, hint_count, error_kind, error_location),
     tutor_feedback(kind, step_status, error_kind, error_location, comment, guiding_question, hint_level_used, created_at)`;
 }
 
@@ -132,8 +132,12 @@ function toErrorEntries(
   assignment?: { id: string; name: string },
 ): ErrorEntry[] {
   return submissions.flatMap((submission) =>
-    (submission.tutor_feedback ?? [])
-      .filter((f: AnyRow) => f.kind === "step_analysis")
+    [
+      ...(submission.tutor_feedback ?? []).filter(
+        (f: AnyRow) => f.kind === "step_analysis",
+      ),
+      ...[submission.submission_evals ?? []].flat(),
+    ]
       .map((f: AnyRow) => ({
         memberId: submission.class_members?.id ?? "",
         memberName: submission.class_members?.display_name ?? "",
@@ -369,6 +373,9 @@ export async function getDashboardInsights(
   for (const assignment of assignments) {
     const studentCount = (assignment.submissions ?? []).filter(
       (submission: AnyRow) =>
+        [submission.submission_evals ?? []]
+          .flat()
+          .some((e: AnyRow) => e.final_correct === false) ||
         (submission.tutor_feedback ?? []).some(
           (f: AnyRow) =>
             f.kind === "step_analysis" && f.step_status === "INCORRECT",

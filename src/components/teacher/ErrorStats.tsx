@@ -13,7 +13,7 @@ export default function ErrorStats({
   if (stats.length === 0) {
     return (
       <p className="mt-2 text-sm text-blue-600">
-        Chưa ghi nhận lỗi nào từ các lượt gia sư AI phân tích.
+        Chưa ghi nhận lỗi nào từ gia sư AI.
       </p>
     );
   }
