@@ -30,6 +30,27 @@ export function resolveFinalCorrect(
   return aiValue;
 }
 
+export function resolveEvalError<Kind extends string>(input: {
+  kind: Kind | null;
+  location: string | null;
+  finalCorrect: boolean;
+  score: number;
+  answer: string;
+}): { errorKind: Kind | null; errorLocation: string | null } {
+  if (!input.kind || (input.finalCorrect && input.score >= 10)) {
+    return { errorKind: null, errorLocation: null };
+  }
+  const location = input.location?.trim() ?? "";
+  const quoted =
+    input.kind !== "INCOMPLETE" &&
+    location !== "" &&
+    input.answer.includes(location);
+  return {
+    errorKind: input.kind,
+    errorLocation: quoted ? location.slice(0, 300) : null,
+  };
+}
+
 export function evalSystem(input: {
   content: string;
   expectedAnswer: string;

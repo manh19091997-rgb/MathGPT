@@ -168,6 +168,12 @@ function toTopicEntries(
   );
 }
 
+function fromActiveMembers(submissions: AnyRow[]): AnyRow[] {
+  return submissions.filter(
+    (submission) => submission.class_members?.is_active !== false,
+  );
+}
+
 export async function getAssignmentReport(
   teacherId: string,
   assignmentId: string,
@@ -261,7 +267,10 @@ export async function getAssignmentReport(
     students,
     problemStat,
     errorStats: aggregateErrors(
-      toErrorEntries(submissions, { id: rows.id, name: rows.name }),
+      toErrorEntries(fromActiveMembers(submissions), {
+        id: rows.id,
+        name: rows.name,
+      }),
     ),
   };
 }
@@ -373,7 +382,10 @@ export async function getDashboardInsights(
 
   if (error) throw new Error(`Không tải được phân tích: ${error.message}`);
 
-  const assignments: AnyRow[] = data ?? [];
+  const assignments: AnyRow[] = (data ?? []).map((assignment: AnyRow) => ({
+    ...assignment,
+    submissions: fromActiveMembers(assignment.submissions ?? []),
+  }));
   const problemErrors: DashboardInsights["topErrorProblems"] = [];
 
   for (const assignment of assignments) {

@@ -95,7 +95,7 @@ async function EditView({
           maxScore: detail.max_score,
           support,
           problem,
-          className: detail.className,
+          classId: detail.class_id,
           referenceMaterials: detail.reference_materials ?? [],
         }}
       />

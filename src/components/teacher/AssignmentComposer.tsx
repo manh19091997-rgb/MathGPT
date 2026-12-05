@@ -91,7 +91,7 @@ interface AssignmentComposerProps {
     maxScore: number;
     support: SupportConfig;
     problem: QuestionDraft;
-    className: string;
+    classId: string;
     referenceMaterials?: Array<{ filename: string; text: string }>;
   };
 }
@@ -111,11 +111,7 @@ export default function AssignmentComposer({
   const router = useRouter();
   const isEditing = Boolean(assignmentId);
   const [classId, setClassId] = useState(
-    initial
-      ? (classes.find((c) => c.name === initial.className)?.id ??
-          classes[0]?.id ??
-          "")
-      : (classes[0]?.id ?? ""),
+    initial?.classId ?? classes[0]?.id ?? "",
   );
   const [name, setName] = useState(initial?.name ?? "");
   const [description] = useState(initial?.description ?? "");
@@ -245,7 +241,7 @@ export default function AssignmentComposer({
     if (p.content.trim().length === 0) {
       throw new Error("AI không đọc được chữ trong ảnh này — thử ảnh rõ hơn.");
     }
-    if (p.topic) setTopic(p.topic);
+    if (p.topic) setTopic((current) => current || p.topic);
     updateQuestion({
       content: p.content,
       expectedAnswer: p.expectedAnswer,
@@ -481,8 +477,9 @@ export default function AssignmentComposer({
           <span className="text-sm font-medium text-blue-900">Lớp áp dụng</span>
           <select
             value={classId}
+            disabled={isEditing}
             onChange={(event) => setClassId(event.target.value)}
-            className="rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 focus:border-blue-400 focus:bg-white focus:outline-none"
+            className="rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 focus:border-blue-400 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
           >
             {classes.map((klass) => (
               <option key={klass.id} value={klass.id}>

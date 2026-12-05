@@ -2,7 +2,12 @@ import "server-only";
 
 import { z } from "zod";
 
-import { evalSystem, filterErrors, resolveFinalCorrect } from "@/lib/ai/evalRules";
+import {
+  evalSystem,
+  filterErrors,
+  resolveEvalError,
+  resolveFinalCorrect,
+} from "@/lib/ai/evalRules";
 import { TUTOR_ERROR_KINDS } from "@/lib/ai/feedback";
 import { chatJSON } from "@/lib/ai/vision";
 import { verifyFinalAnswer } from "@/lib/math/verify";
@@ -111,8 +116,13 @@ export async function gradeSubmissionAI(
       evaluated.final_correct,
       verifications,
     );
-    const errorKind =
-      finalCorrect && evaluated.score >= 10 ? null : evaluated.error_kind;
+    const { errorKind, errorLocation } = resolveEvalError({
+      kind: evaluated.error_kind,
+      location: evaluated.error_location,
+      finalCorrect,
+      score: evaluated.score,
+      answer: submission.answer,
+    });
 
     const { error } = await service.from("submission_evals").upsert(
       {
@@ -123,9 +133,7 @@ export async function gradeSubmissionAI(
         final_correct: finalCorrect,
         errors,
         error_kind: errorKind,
-        error_location: errorKind
-          ? (evaluated.error_location?.trim().slice(0, 300) ?? null)
-          : null,
+        error_location: errorLocation,
         hint_count: Math.min(hintCount ?? 0, 32767),
         ai_used: true,
       },

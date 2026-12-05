@@ -105,7 +105,7 @@ async function DashboardStats({
                   </p>
                   <p className="mt-0.5 text-xs text-blue-600">
                     <MathText text={item.assignmentName} /> ·{" "}
-                    {item.studentCount} học sinh làm sai
+                    {item.studentCount} học sinh từng làm sai
                   </p>
                 </li>
               ))}
