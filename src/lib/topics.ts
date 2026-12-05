@@ -55,10 +55,23 @@ export const ALL_TOPICS: string[] = [
 ];
 
 export interface TopicEntry {
+  memberId: string;
+  memberName: string;
   grade: number;
   topic: string;
   finalCorrect: boolean;
   hintCount: number;
+}
+
+export interface WeakStudent {
+  memberId: string;
+  name: string;
+  topics: Array<{
+    grade: number;
+    topic: string;
+    wrongCount: number;
+    submissionCount: number;
+  }>;
 }
 
 export interface TopicStat {
@@ -68,6 +81,12 @@ export interface TopicStat {
   wrongCount: number;
   averageHints: number;
   enoughData: boolean;
+  weakStudents: Array<{
+    memberId: string;
+    name: string;
+    wrongCount: number;
+    submissionCount: number;
+  }>;
 }
 
 export function aggregateTopics(entries: TopicEntry[]): TopicStat[] {
@@ -87,6 +106,21 @@ export function aggregateTopics(entries: TopicEntry[]): TopicStat[] {
       averageHints:
         group.reduce((sum, e) => sum + e.hintCount, 0) / group.length,
       enoughData: group.length >= MIN_SUBMISSIONS_PER_TOPIC,
+      weakStudents: [...new Set(group.map((e) => e.memberId))]
+        .map((memberId) => {
+          const own = group.filter((e) => e.memberId === memberId);
+          return {
+            memberId,
+            name: own[0].memberName,
+            wrongCount: own.filter((e) => !e.finalCorrect).length,
+            submissionCount: own.length,
+          };
+        })
+        .filter((student) => student.wrongCount > 0)
+        .sort(
+          (a, b) =>
+            b.wrongCount - a.wrongCount || a.name.localeCompare(b.name, "vi"),
+        ),
     }))
     .sort(
       (a, b) =>
@@ -94,4 +128,20 @@ export function aggregateTopics(entries: TopicEntry[]): TopicStat[] {
         b.wrongCount / b.submissionCount - a.wrongCount / a.submissionCount ||
         b.submissionCount - a.submissionCount,
     );
+}
+
+export function groupWeakStudents(stats: TopicStat[]): WeakStudent[] {
+  const students = new Map<string, WeakStudent>();
+  for (const { grade, topic, weakStudents } of stats) {
+    for (const { memberId, name, ...counts } of weakStudents) {
+      const student = students.get(memberId) ?? { memberId, name, topics: [] };
+      student.topics.push({ grade, topic, ...counts });
+      students.set(memberId, student);
+    }
+  }
+  const totalWrong = (student: WeakStudent) =>
+    student.topics.reduce((sum, t) => sum + t.wrongCount, 0);
+  return [...students.values()].sort(
+    (a, b) => totalWrong(b) - totalWrong(a) || a.name.localeCompare(b.name, "vi"),
+  );
 }

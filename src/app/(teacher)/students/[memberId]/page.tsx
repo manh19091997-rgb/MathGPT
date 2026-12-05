@@ -156,7 +156,7 @@ async function StudentView({
         <h2 className="text-lg font-semibold text-blue-950">
           Kết quả theo dạng bài
         </h2>
-        <TopicStats stats={report.topicStats} />
+        <TopicStats stats={report.topicStats} singleStudent />
       </section>
 
       {/* ===== Lịch sử làm bài ===== */}

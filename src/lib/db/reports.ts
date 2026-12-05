@@ -160,6 +160,8 @@ function toTopicEntries(
 ): TopicEntry[] {
   return submissions.flatMap((submission) =>
     [submission.submission_evals ?? []].flat().map((evalRow: AnyRow) => ({
+      memberId: submission.class_members?.id ?? "",
+      memberName: submission.class_members?.display_name ?? "",
       grade: assignment.classes?.grade,
       topic: assignment.topic,
       finalCorrect: Boolean(evalRow.final_correct),

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import ErrorStats from "@/components/teacher/ErrorStats";
 import TopicStats from "@/components/teacher/TopicStats";
+import { groupWeakStudents } from "@/lib/topics";
 
 import EmptyState from "@/components/ui/EmptyState";
 import MathText from "@/components/ui/MathText";
@@ -43,6 +44,7 @@ async function DashboardStats({
   const insights = await getDashboardInsights(teacher.id, classId);
 
   const totalClasses = classes.length;
+  const weakStudents = groupWeakStudents(insights.topicStats);
 
   return (
     <>
@@ -85,6 +87,38 @@ async function DashboardStats({
             Dạng bài đang yếu
           </h2>
           <TopicStats stats={insights.topicStats} />
+        </div>
+
+        <div className="rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm">
+          <h2 className="text-lg font-semibold text-blue-950">
+            Học sinh đang yếu dạng nào
+          </h2>
+          {weakStudents.length === 0 ? (
+            <p className="mt-2 text-sm text-blue-600">
+              Chưa có học sinh nào làm sai bài đã chọn dạng.
+            </p>
+          ) : (
+            <ul className="mt-2 flex flex-col divide-y divide-blue-50">
+              {weakStudents.map((student) => (
+                <li key={student.memberId} className="py-2 text-sm">
+                  <Link
+                    href={`/students/${student.memberId}`}
+                    className="font-medium text-blue-600 hover:underline"
+                  >
+                    {student.name}
+                  </Link>
+                  <p className="text-xs text-blue-700">
+                    {student.topics
+                      .map(
+                        (t) =>
+                          `${t.topic} (khối ${t.grade}, sai ${t.wrongCount}/${t.submissionCount})`,
+                      )
+                      .join(" · ")}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <div className="flex flex-col gap-3 rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm">
