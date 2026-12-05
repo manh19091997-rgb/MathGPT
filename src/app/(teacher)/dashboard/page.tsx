@@ -1,4 +1,7 @@
+import Link from "next/link";
 import { Suspense } from "react";
+
+import ErrorStats from "@/components/teacher/ErrorStats";
 
 import EmptyState from "@/components/ui/EmptyState";
 import MathText from "@/components/ui/MathText";
@@ -7,7 +10,13 @@ import { requireTeacher } from "@/lib/auth/teacher";
 import { listClassesForTeacher } from "@/lib/db/classes";
 import { getDashboardInsights } from "@/lib/db/reports";
 
-export default function TeacherDashboardPage() {
+type DashboardSearchParams = Promise<{ class?: string | string[] }>;
+
+export default function TeacherDashboardPage({
+  searchParams,
+}: {
+  searchParams: DashboardSearchParams;
+}) {
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -15,18 +24,22 @@ export default function TeacherDashboardPage() {
       </div>
 
       <Suspense fallback={<p className="text-sm text-blue-600">Đang tải số liệu…</p>}>
-        <DashboardStats />
+        <DashboardStats searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function DashboardStats() {
+async function DashboardStats({
+  searchParams,
+}: {
+  searchParams: DashboardSearchParams;
+}) {
   const teacher = await requireTeacher();
-  const [classes, insights] = await Promise.all([
-    listClassesForTeacher(teacher.id),
-    getDashboardInsights(teacher.id),
-  ]);
+  const classes = await listClassesForTeacher(teacher.id);
+  const { class: requested } = await searchParams;
+  const classId = classes.find((klass) => klass.id === requested)?.id;
+  const insights = await getDashboardInsights(teacher.id, classId);
 
   const totalClasses = classes.length;
 
@@ -39,7 +52,33 @@ async function DashboardStats() {
         </StageNotice>
       ) : null}
 
+      {totalClasses > 1 ? (
+        <nav aria-label="Lọc theo lớp" className="flex flex-wrap gap-2">
+          {[{ id: undefined, name: "Tất cả lớp" }, ...classes].map((klass) => (
+            <Link
+              key={klass.id ?? "all"}
+              href={klass.id ? `/dashboard?class=${klass.id}` : "/dashboard"}
+              aria-current={klass.id === classId ? "page" : undefined}
+              className={`rounded-full px-3 py-1 text-sm font-medium ${
+                klass.id === classId
+                  ? "bg-blue-600 text-white"
+                  : "bg-blue-50 text-blue-700 hover:bg-blue-100"
+              }`}
+            >
+              {klass.name}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+
       <section className="flex flex-col gap-4">
+        <div className="rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm">
+          <h2 className="text-lg font-semibold text-blue-950">
+            Lỗi thường gặp
+          </h2>
+          <ErrorStats stats={insights.errorStats} />
+        </div>
+
         <div className="flex flex-col gap-3 rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm">
           <h2 className="text-lg font-semibold text-blue-950">
             Bài tập học sinh hay sai
@@ -57,7 +96,8 @@ async function DashboardStats() {
                     <MathText text={item.problemContent} />
                   </p>
                   <p className="mt-0.5 text-xs text-blue-600">
-                    <MathText text={item.assignmentName} />
+                    <MathText text={item.assignmentName} /> ·{" "}
+                    {item.studentCount} học sinh làm sai
                   </p>
                 </li>
               ))}

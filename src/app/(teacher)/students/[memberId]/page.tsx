@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import ErrorStats from "@/components/teacher/ErrorStats";
 import GradeForm from "@/components/teacher/GradeForm";
 import MathText from "@/components/ui/MathText";
 import EmptyState from "@/components/ui/EmptyState";
@@ -144,6 +145,11 @@ async function StudentView({
           </span>
         </div>
       </div>
+
+      <section className="rounded-3xl border border-blue-100 bg-white px-6 py-5 shadow-sm">
+        <h2 className="text-lg font-semibold text-blue-950">Lỗi hay lặp lại</h2>
+        <ErrorStats stats={report.errorStats} singleStudent />
+      </section>
 
       {/* ===== Kiến thức cần ôn tập ===== */}
       <section className="rounded-3xl border border-blue-100 bg-white px-6 py-5 shadow-sm">

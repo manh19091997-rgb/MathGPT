@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
+import ErrorStats from "@/components/teacher/ErrorStats";
 import EmptyState from "@/components/ui/EmptyState";
 import MathText from "@/components/ui/MathText";
 import StageNotice from "@/components/ui/StageNotice";
@@ -192,6 +193,11 @@ async function ReportView({
             </p>
           </div>
         )}
+      </section>
+
+      <section className="rounded-3xl border border-blue-100 bg-white px-6 py-5 shadow-sm">
+        <h2 className="text-lg font-semibold text-blue-950">Lỗi thường gặp</h2>
+        <ErrorStats stats={report.errorStats} />
       </section>
 
       <StageNotice>

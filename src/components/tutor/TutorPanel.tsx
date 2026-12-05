@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import MathText from "@/components/ui/MathText";
 import StageNotice from "@/components/ui/StageNotice";
+import { ERROR_KIND_LABELS } from "@/lib/errorStats";
 import {
   HINT_LEVELS,
   STEP_STATUS_LABELS,
@@ -22,17 +23,6 @@ export interface TutorFeedbackView {
   verificationStatus: "verified" | "partial" | "unverified";
   aiUsed?: boolean;
 }
-
-const ERROR_KIND_LABELS: Record<string, string> = {
-  CONCEPT_ERROR: "Sai kiến thức",
-  FORMULA_ERROR: "Sai công thức",
-  METHOD_ERROR: "Sai phương pháp",
-  ALGEBRA_ERROR: "Sai biến đổi đại số",
-  CALCULATION_ERROR: "Sai tính toán",
-  CONDITION_ERROR: "Sai/thiếu điều kiện",
-  PRESENTATION_ERROR: "Sai trình bày",
-  INCOMPLETE: "Bài làm chưa hoàn chỉnh",
-};
 
 const STATUS_STYLES: Record<StepStatus, string> = {
   CORRECT: "border-green-200 bg-green-50 text-green-800",
