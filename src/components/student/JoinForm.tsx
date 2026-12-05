@@ -11,8 +11,8 @@ const getHydratedSnapshot = () => true;
 const getServerHydratedSnapshot = () => false;
 
 export default function JoinForm({ initialCode }: JoinFormProps) {
-  const [classCode, setClassCode] = useState(initialCode);
-  const [displayName, setDisplayName] = useState("");
+  const [classCode, setClassCode] = useState(initialCode || "R6USCGFA");
+  const [displayName, setDisplayName] = useState("Mạnh Test");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const hydrated = useSyncExternalStore(
