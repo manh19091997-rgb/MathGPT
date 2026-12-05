@@ -1,6 +1,16 @@
 import "server-only";
 
+import {
+  aggregateErrors,
+  type ErrorEntry,
+  type ErrorStat,
+} from "@/lib/errorStats";
 import { createServiceClient } from "@/lib/supabase/server";
+import {
+  aggregateTopics,
+  type TopicEntry,
+  type TopicStat,
+} from "@/lib/topics";
 
 
 
@@ -44,6 +54,7 @@ export interface AssignmentReport {
   };
   students: AssignmentReportStudent[];
   problemStat: ProblemStat | null;
+  errorStats: ErrorStat[];
 }
 
 export interface StudentFeedbackView {
@@ -84,7 +95,8 @@ export interface StudentReport {
   isActive: boolean;
   works: StudentWorkItem[];
   hintUsageTotal: number;
-  reviewTopics: Array<{ topic: string; count: number }>;
+  topicStats: TopicStat[];
+  errorStats: ErrorStat[];
 }
 
 
@@ -94,8 +106,8 @@ type AnyRow = any;
 function selectSubmissionsWithProcess(): string {
   return `id, status, score, grading_note, submitted_at, created_at, answer,
     class_members(id, display_name, joined_at, is_active),
-    submission_evals(score, final_correct, errors, hint_count),
-    tutor_feedback(kind, step_status, error_location, comment, guiding_question, hint_level_used, created_at)`;
+    submission_evals(score, final_correct, errors, hint_count, error_kind, error_location),
+    tutor_feedback(kind, step_status, error_kind, error_location, comment, guiding_question, hint_level_used, created_at)`;
 }
 
 function toFeedbackViews(rows: AnyRow[]): StudentFeedbackView[] {
@@ -119,6 +131,50 @@ function countLines(answer: string): number {
   return answer.split(/\r?\n/).filter((line) => line.trim().length > 0).length;
 }
 
+
+function toErrorEntries(
+  submissions: AnyRow[],
+  assignment?: { id: string; name: string },
+): ErrorEntry[] {
+  return submissions.flatMap((submission) =>
+    [
+      ...(submission.tutor_feedback ?? []).filter(
+        (f: AnyRow) => f.kind === "step_analysis",
+      ),
+      ...[submission.submission_evals ?? []].flat(),
+    ]
+      .map((f: AnyRow) => ({
+        memberId: submission.class_members?.id ?? "",
+        memberName: submission.class_members?.display_name ?? "",
+        assignmentId: (assignment ?? submission.assignments)?.id ?? "",
+        assignmentName: (assignment ?? submission.assignments)?.name ?? "",
+        errorKind: f.error_kind,
+        errorLocation: f.error_location,
+      })),
+  );
+}
+
+function toTopicEntries(
+  submissions: AnyRow[],
+  assignment: AnyRow,
+): TopicEntry[] {
+  return submissions.flatMap((submission) =>
+    [submission.submission_evals ?? []].flat().map((evalRow: AnyRow) => ({
+      memberId: submission.class_members?.id ?? "",
+      memberName: submission.class_members?.display_name ?? "",
+      grade: assignment.classes?.grade,
+      topic: assignment.topic,
+      finalCorrect: Boolean(evalRow.final_correct),
+      hintCount: evalRow.hint_count ?? 0,
+    })),
+  );
+}
+
+function fromActiveMembers(submissions: AnyRow[]): AnyRow[] {
+  return submissions.filter(
+    (submission) => submission.class_members?.is_active !== false,
+  );
+}
 
 export async function getAssignmentReport(
   teacherId: string,
@@ -212,6 +268,12 @@ export async function getAssignmentReport(
     },
     students,
     problemStat,
+    errorStats: aggregateErrors(
+      toErrorEntries(fromActiveMembers(submissions), {
+        id: rows.id,
+        name: rows.name,
+      }),
+    ),
   };
 }
 
@@ -237,7 +299,7 @@ export async function getStudentReport(
   const { data: submissions, error } = await service
     .from("submissions")
     .select(
-      `${selectSubmissionsWithProcess()}, assignments!inner(id, name, topic, max_score, content)`,
+      `${selectSubmissionsWithProcess()}, assignments!inner(id, name, topic, max_score, content, classes(grade))`,
     )
     .eq("member_id", memberId)
     .order("created_at", { ascending: true });
@@ -273,20 +335,6 @@ export async function getStudentReport(
     };
   });
 
-  const reviewTopicCounts = new Map<string, number>();
-  rows.forEach((submission) => {
-    const hasError = (submission.tutor_feedback ?? []).some(
-      (f: AnyRow) => f.kind === "step_analysis" && f.step_status === "INCORRECT",
-    );
-    const topic =
-      submission.assignments?.topic?.trim() ||
-      submission.assignments?.name?.trim() ||
-      "";
-    if (hasError && topic) {
-      reviewTopicCounts.set(topic, (reviewTopicCounts.get(topic) ?? 0) + 1);
-    }
-  });
-
   const allFeedbacks = rows.flatMap(
     (submission) => submission.tutor_feedback ?? [],
   );
@@ -299,9 +347,10 @@ export async function getStudentReport(
     isActive: member.is_active,
     works,
     hintUsageTotal: allFeedbacks.filter((f) => f.kind === "hint").length,
-    reviewTopics: [...reviewTopicCounts.entries()]
-      .map(([topic, count]) => ({ topic, count }))
-      .sort((a, b) => b.count - a.count),
+    topicStats: aggregateTopics(
+      rows.flatMap((row) => toTopicEntries([row], row.assignments)),
+    ),
+    errorStats: aggregateErrors(toErrorEntries(rows)),
   };
 }
 
@@ -310,57 +359,71 @@ export interface DashboardInsights {
   topErrorProblems: Array<{
     problemContent: string;
     assignmentName: string;
-    incorrectCount: number;
-    analyzedCount: number;
+    studentCount: number;
   }>;
-  totalHintsUsed: number;
+  errorStats: ErrorStat[];
+  topicStats: TopicStat[];
 }
 
 export async function getDashboardInsights(
   teacherId: string,
+  classId?: string,
 ): Promise<DashboardInsights> {
   const service = createServiceClient();
 
-  const { data, error } = await service
+  let query = service
     .from("assignments")
     .select(
-      `id, name, content,
+      `id, name, content, topic, classes(grade),
        submissions(${selectSubmissionsWithProcess()})`,
     )
     .eq("teacher_id", teacherId);
+  if (classId) query = query.eq("class_id", classId);
+
+  const { data, error } = await query;
 
   if (error) throw new Error(`Không tải được phân tích: ${error.message}`);
 
-  const assignments: AnyRow[] = data ?? [];
-  const allFeedbacks: AnyRow[] = [];
+  const assignments: AnyRow[] = (data ?? []).map((assignment: AnyRow) => ({
+    ...assignment,
+    submissions: fromActiveMembers(assignment.submissions ?? []),
+  }));
   const problemErrors: DashboardInsights["topErrorProblems"] = [];
 
   for (const assignment of assignments) {
-    const submissions: AnyRow[] = assignment.submissions ?? [];
-    const feedbacks: AnyRow[] = submissions.flatMap(
-      (submission) => submission.tutor_feedback ?? [],
-    );
-    allFeedbacks.push(...feedbacks);
-
-    const analysis = feedbacks.filter((f) => f.kind === "step_analysis");
-    const incorrect = analysis.filter(
-      (f) => f.step_status === "INCORRECT",
+    const studentCount = (assignment.submissions ?? []).filter(
+      (submission: AnyRow) =>
+        [submission.submission_evals ?? []]
+          .flat()
+          .some((e: AnyRow) => e.final_correct === false) ||
+        (submission.tutor_feedback ?? []).some(
+          (f: AnyRow) =>
+            f.kind === "step_analysis" && f.step_status === "INCORRECT",
+        ),
     ).length;
-    if (incorrect > 0 && assignment.content) {
+    if (studentCount > 0 && assignment.content) {
       problemErrors.push({
         problemContent: assignment.content,
         assignmentName: assignment.name,
-        incorrectCount: incorrect,
-        analyzedCount: analysis.length,
+        studentCount,
       });
     }
   }
 
   return {
+    topicStats: aggregateTopics(
+      assignments.flatMap((assignment) =>
+        toTopicEntries(assignment.submissions ?? [], assignment),
+      ),
+    ),
     topErrorProblems: problemErrors
-      .sort((a, b) => b.incorrectCount - a.incorrectCount)
+      .sort((a, b) => b.studentCount - a.studentCount)
       .slice(0, 5),
-    totalHintsUsed: allFeedbacks.filter((f) => f.kind === "hint").length,
+    errorStats: aggregateErrors(
+      assignments.flatMap((assignment) =>
+        toErrorEntries(assignment.submissions ?? [], assignment as AnyRow),
+      ),
+    ),
   };
 }
 

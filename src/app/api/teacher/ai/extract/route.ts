@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { jsonError, jsonOk } from "@/lib/api";
+import { classifyTopic } from "@/lib/ai/topicClassifier";
 import { getCurrentTeacher } from "@/lib/auth/teacher";
 import {
   extractTextFromImage,
@@ -10,12 +11,24 @@ import {
 } from "@/lib/ai/vision";
 import { extractPdfText } from "@/lib/pdf";
 import { getImage } from "@/lib/storage";
+import { gradeSchema } from "@/lib/validation/schemas";
 
 const extractSchema = z.object({
   path: z.string().min(1),
   mode: z.enum(["problem", "solution", "material"]),
   problemContent: z.string().max(8000).optional(),
+  grade: gradeSchema.optional(),
 });
+
+async function withTopic<T extends { content: string }>(
+  problem: T,
+  grade: number | undefined,
+): Promise<T & { topic: string }> {
+  return {
+    ...problem,
+    topic: grade ? await classifyTopic(problem.content, grade) : "",
+  };
+}
 
 export async function POST(request: Request) {
   const teacher = await getCurrentTeacher();
@@ -63,11 +76,19 @@ export async function POST(request: Request) {
             "Không đọc được văn bản trong PDF (có thể là bản ảnh chụp) — hãy dùng ảnh PNG/JPG để AI đọc bằng thị giác.",
           );
         }
-        const result = await readProblemFromText(text);
-        return jsonOk({ problem: result });
+        return jsonOk({
+          problem: await withTopic(
+            await readProblemFromText(text),
+            parsed.data.grade,
+          ),
+        });
       }
-      const result = await readProblemFromImage(image.buffer, image.contentType);
-      return jsonOk({ problem: result });
+      return jsonOk({
+        problem: await withTopic(
+          await readProblemFromImage(image.buffer, image.contentType),
+          parsed.data.grade,
+        ),
+      });
     }
     const result = await readSolutionFromImage(
       image.buffer,

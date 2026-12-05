@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ALL_TOPICS } from "@/lib/topics";
+
 
 const displayNameSchema = z
   .string()
@@ -12,6 +14,10 @@ export const classNameSchema = z
   .trim()
   .min(1, "Tên lớp không được để trống")
   .max(100, "Tên lớp tối đa 100 ký tự");
+
+const topicSchema = z
+  .enum(["", ...ALL_TOPICS], { message: "Dạng bài không hợp lệ" })
+  .optional();
 
 export const gradeSchema = z
   .number({ message: "Khối lớp không hợp lệ" })
@@ -128,7 +134,7 @@ export const createAssignmentSchema = z.object({
     .min(1, "Tên bài tập không được để trống")
     .max(200, "Tên bài tập tối đa 200 ký tự"),
   description: z.string().trim().max(4000).optional(),
-  topic: z.string().trim().max(100).optional(),
+  topic: topicSchema,
   startAt: z.string().datetime({ offset: true }).nullable().optional(),
   maxScore: z
     .number({ message: "Tổng điểm không hợp lệ" })
@@ -165,7 +171,7 @@ export const editAssignmentSchema = z.object({
     .min(1, "Tên bài tập không được để trống")
     .max(200, "Tên bài tập tối đa 200 ký tự"),
   description: z.string().trim().max(4000).optional(),
-  topic: z.string().trim().max(100).optional(),
+  topic: topicSchema,
   startAt: z.string().datetime({ offset: true }).nullable().optional(),
   maxScore: z
     .number({ message: "Tổng điểm không hợp lệ" })

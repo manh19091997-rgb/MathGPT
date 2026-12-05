@@ -110,7 +110,7 @@ describe("gradeSubmissionAI — request thật (RUN_AI_REAL=1)", () => {
 
       const { data: evalRow } = await service
         .from("submission_evals")
-        .select("score, final_correct, errors")
+        .select("score, final_correct, errors, error_kind")
         .eq("submission_id", submission!.id)
         .maybeSingle();
       expect(evalRow, "AI không ghi bản ghi submission_evals").toBeTruthy();
@@ -119,10 +119,41 @@ describe("gradeSubmissionAI — request thật (RUN_AI_REAL=1)", () => {
       expect(score).toBeLessThanOrEqual(10);
       expect(evalRow!.final_correct).toBe(true);
 
+      const { data: wrongMember } = await service
+        .from("class_members")
+        .insert({ class_id: cls!.id, display_name: "HS sai" })
+        .select("id")
+        .single();
+      const { data: wrongSubmission } = await service
+        .from("submissions")
+        .insert({
+          assignment_id: assignment!.id,
+          member_id: wrongMember!.id,
+          status: "submitted",
+          attempt_number: 1,
+          submitted_at: new Date().toISOString(),
+          answer: "3x = 20 + 5 = 25\nx = 25/3",
+        })
+        .select("id")
+        .single();
+      await gradeSubmissionAI(
+        { memberId: wrongMember!.id } as CurrentStudent,
+        assignment!.id,
+      );
+      const { data: wrongEval } = await service
+        .from("submission_evals")
+        .select("error_kind, error_location")
+        .eq("submission_id", wrongSubmission!.id)
+        .single();
+      expect(wrongEval!.error_kind).toBeTruthy();
+
       const { getAssignmentReport } = await import("@/lib/db/reports");
       const report = await getAssignmentReport(teacherId, assignment!.id);
-      expect(report?.students[0]?.aiEval?.score).toBe(score);
-      expect(report?.students[0]?.aiEval?.finalCorrect).toBe(true);
+      expect(report?.students.find((s) => s.memberId === member!.id)?.aiEval)
+        .toMatchObject({ score, finalCorrect: true });
+      expect(report?.errorStats.map((s) => s.kind)).toContain(
+        wrongEval!.error_kind,
+      );
     },
     180_000,
   );

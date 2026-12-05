@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   evalSystem,
   filterErrors,
+  resolveEvalError,
   resolveFinalCorrect,
 } from "@/lib/ai/evalRules";
 
@@ -72,7 +73,7 @@ describe("evalSystem — prompt chấm thang 10", () => {
     expect(p).toContain("thang điểm 0–10");
     expect(p).toContain("chấm đến đúng chỗ đó");
     expect(p).toContain("final_correct = false");
-    expect(p).toContain('{"score":n,"final_correct":bool,"errors":[string]}');
+    expect(p).toContain('{"score":n,"final_correct":bool,"errors":[string],"error_kind":string|null,"error_location":string|null}');
     expect(p).not.toContain("Rubric");
   });
 
@@ -97,5 +98,35 @@ describe("evalSystem — prompt chấm thang 10", () => {
   it("không có lời giải mẫu → ghi (chưa có)", () => {
     const p = evalSystem({ content: "Đề", expectedAnswer: "5", commonMistakes: "" });
     expect(p).toContain("Lời giải mẫu đúng chuẩn của giáo viên (căn cứ chấm tiến trình từng bước; học sinh làm cách khác vẫn đúng nếu đầy đủ): (chưa có)");
+  });
+});
+
+describe("resolveEvalError", () => {
+  const base = {
+    kind: "ALGEBRA_ERROR",
+    location: " 3x = 25 ",
+    finalCorrect: false,
+    score: 3,
+    answer: "3x = 25\nx = 8",
+  };
+
+  it("bài đúng điểm tối đa thì không có lỗi", () => {
+    expect(
+      resolveEvalError({ ...base, finalCorrect: true, score: 10 }),
+    ).toEqual({ errorKind: null, errorLocation: null });
+  });
+
+  it("chỉ giữ dòng sai có thật trong bài làm", () => {
+    expect(resolveEvalError(base).errorLocation).toBe("3x = 25");
+    expect(
+      resolveEvalError({ ...base, location: "3x = 99" }).errorLocation,
+    ).toBeNull();
+  });
+
+  it("INCOMPLETE giữ loại lỗi, bỏ dòng sai", () => {
+    expect(resolveEvalError({ ...base, kind: "INCOMPLETE" })).toEqual({
+      errorKind: "INCOMPLETE",
+      errorLocation: null,
+    });
   });
 });
