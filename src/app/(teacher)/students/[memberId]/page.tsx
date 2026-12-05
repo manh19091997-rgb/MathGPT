@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import ErrorStats from "@/components/teacher/ErrorStats";
 import GradeForm from "@/components/teacher/GradeForm";
+import TopicStats from "@/components/teacher/TopicStats";
 import MathText from "@/components/ui/MathText";
 import EmptyState from "@/components/ui/EmptyState";
 import StageNotice from "@/components/ui/StageNotice";
@@ -151,27 +152,11 @@ async function StudentView({
         <ErrorStats stats={report.errorStats} singleStudent />
       </section>
 
-      {/* ===== Kiến thức cần ôn tập ===== */}
       <section className="rounded-3xl border border-blue-100 bg-white px-6 py-5 shadow-sm">
         <h2 className="text-lg font-semibold text-blue-950">
-          Kiến thức cần ôn tập
+          Kết quả theo dạng bài
         </h2>
-        {report.reviewTopics.length === 0 ? (
-          <p className="mt-2 text-sm text-blue-600">
-            Chưa ghi nhận chủ đề nào cần ôn tập thêm.
-          </p>
-        ) : (
-          <div className="mt-2 flex flex-wrap gap-2">
-                {report.reviewTopics.map((item) => (
-                  <span
-                    key={item.topic}
-                    className="rounded-full bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800"
-                  >
-                    <MathText text={item.topic} /> · {item.count} lần sai
-                  </span>
-                ))}
-          </div>
-        )}
+        <TopicStats stats={report.topicStats} />
       </section>
 
       {/* ===== Lịch sử làm bài ===== */}

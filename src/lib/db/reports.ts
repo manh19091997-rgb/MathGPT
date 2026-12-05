@@ -6,6 +6,11 @@ import {
   type ErrorStat,
 } from "@/lib/errorStats";
 import { createServiceClient } from "@/lib/supabase/server";
+import {
+  aggregateTopics,
+  type TopicEntry,
+  type TopicStat,
+} from "@/lib/topics";
 
 
 
@@ -90,7 +95,7 @@ export interface StudentReport {
   isActive: boolean;
   works: StudentWorkItem[];
   hintUsageTotal: number;
-  reviewTopics: Array<{ topic: string; count: number }>;
+  topicStats: TopicStat[];
   errorStats: ErrorStat[];
 }
 
@@ -146,6 +151,20 @@ function toErrorEntries(
         errorKind: f.error_kind,
         errorLocation: f.error_location,
       })),
+  );
+}
+
+function toTopicEntries(
+  submissions: AnyRow[],
+  assignment: AnyRow,
+): TopicEntry[] {
+  return submissions.flatMap((submission) =>
+    [submission.submission_evals ?? []].flat().map((evalRow: AnyRow) => ({
+      grade: assignment.classes?.grade,
+      topic: assignment.topic,
+      finalCorrect: Boolean(evalRow.final_correct),
+      hintCount: evalRow.hint_count ?? 0,
+    })),
   );
 }
 
@@ -269,7 +288,7 @@ export async function getStudentReport(
   const { data: submissions, error } = await service
     .from("submissions")
     .select(
-      `${selectSubmissionsWithProcess()}, assignments!inner(id, name, topic, max_score, content)`,
+      `${selectSubmissionsWithProcess()}, assignments!inner(id, name, topic, max_score, content, classes(grade))`,
     )
     .eq("member_id", memberId)
     .order("created_at", { ascending: true });
@@ -305,20 +324,6 @@ export async function getStudentReport(
     };
   });
 
-  const reviewTopicCounts = new Map<string, number>();
-  rows.forEach((submission) => {
-    const hasError = (submission.tutor_feedback ?? []).some(
-      (f: AnyRow) => f.kind === "step_analysis" && f.step_status === "INCORRECT",
-    );
-    const topic =
-      submission.assignments?.topic?.trim() ||
-      submission.assignments?.name?.trim() ||
-      "";
-    if (hasError && topic) {
-      reviewTopicCounts.set(topic, (reviewTopicCounts.get(topic) ?? 0) + 1);
-    }
-  });
-
   const allFeedbacks = rows.flatMap(
     (submission) => submission.tutor_feedback ?? [],
   );
@@ -331,9 +336,9 @@ export async function getStudentReport(
     isActive: member.is_active,
     works,
     hintUsageTotal: allFeedbacks.filter((f) => f.kind === "hint").length,
-    reviewTopics: [...reviewTopicCounts.entries()]
-      .map(([topic, count]) => ({ topic, count }))
-      .sort((a, b) => b.count - a.count),
+    topicStats: aggregateTopics(
+      rows.flatMap((row) => toTopicEntries([row], row.assignments)),
+    ),
     errorStats: aggregateErrors(toErrorEntries(rows)),
   };
 }
@@ -346,6 +351,7 @@ export interface DashboardInsights {
     studentCount: number;
   }>;
   errorStats: ErrorStat[];
+  topicStats: TopicStat[];
 }
 
 export async function getDashboardInsights(
@@ -357,7 +363,7 @@ export async function getDashboardInsights(
   let query = service
     .from("assignments")
     .select(
-      `id, name, content,
+      `id, name, content, topic, classes(grade),
        submissions(${selectSubmissionsWithProcess()})`,
     )
     .eq("teacher_id", teacherId);
@@ -391,6 +397,11 @@ export async function getDashboardInsights(
   }
 
   return {
+    topicStats: aggregateTopics(
+      assignments.flatMap((assignment) =>
+        toTopicEntries(assignment.submissions ?? [], assignment),
+      ),
+    ),
     topErrorProblems: problemErrors
       .sort((a, b) => b.studentCount - a.studentCount)
       .slice(0, 5),

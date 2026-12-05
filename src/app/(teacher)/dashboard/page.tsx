@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import ErrorStats from "@/components/teacher/ErrorStats";
+import TopicStats from "@/components/teacher/TopicStats";
 
 import EmptyState from "@/components/ui/EmptyState";
 import MathText from "@/components/ui/MathText";
@@ -77,6 +78,13 @@ async function DashboardStats({
             Lỗi thường gặp
           </h2>
           <ErrorStats stats={insights.errorStats} />
+        </div>
+
+        <div className="rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm">
+          <h2 className="text-lg font-semibold text-blue-950">
+            Dạng bài đang yếu
+          </h2>
+          <TopicStats stats={insights.topicStats} />
         </div>
 
         <div className="flex flex-col gap-3 rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm">

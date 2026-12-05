@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 
+import { topicsForGrade } from "@/lib/topics";
 import ImageField from "@/components/teacher/ImageField";
 import EditorBoundary from "@/components/ui/EditorBoundary";
 import FormulaTextarea from "@/components/ui/FormulaTextarea";
@@ -118,7 +119,10 @@ export default function AssignmentComposer({
   );
   const [name, setName] = useState(initial?.name ?? "");
   const [description] = useState(initial?.description ?? "");
-  const [topic] = useState(initial?.topic ?? "");
+  const [selectedTopic, setTopic] = useState(initial?.topic ?? "");
+  const grade = classes.find((c) => c.id === classId)?.grade;
+  const topics = topicsForGrade(grade);
+  const topic = topics.includes(selectedTopic) ? selectedTopic : "";
   const [startAt] = useState(isoToLocalInput(initial?.startAt ?? null));
   const [maxScore] = useState(initial?.maxScore ?? 10);
   const [support] = useState<SupportConfig>(
@@ -231,7 +235,7 @@ export default function AssignmentComposer({
     const response = await fetch("/api/teacher/ai/extract", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path, mode: "problem" }),
+      body: JSON.stringify({ path, mode: "problem", grade }),
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) {
@@ -241,6 +245,7 @@ export default function AssignmentComposer({
     if (p.content.trim().length === 0) {
       throw new Error("AI không đọc được chữ trong ảnh này — thử ảnh rõ hơn.");
     }
+    if (p.topic) setTopic(p.topic);
     updateQuestion({
       content: p.content,
       expectedAnswer: p.expectedAnswer,
@@ -279,8 +284,8 @@ export default function AssignmentComposer({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         content: question.content,
-        grade: classes.find((c) => c.id === classId)?.grade,
-        topic: topic.trim() || undefined,
+        grade,
+        topic: topic || undefined,
         stream: true,
       }),
     });
@@ -392,7 +397,7 @@ export default function AssignmentComposer({
           const payload = {
             name: name.trim(),
             description: description.trim() || undefined,
-            topic: topic.trim() || undefined,
+            topic: topic || undefined,
             startAt: startAt ? new Date(startAt).toISOString() : null,
             maxScore,
             aiEnabled: support.aiEnabled,
@@ -482,6 +487,22 @@ export default function AssignmentComposer({
             {classes.map((klass) => (
               <option key={klass.id} value={klass.id}>
                 {klass.name} (Khối {klass.grade})
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-blue-900">Dạng bài</span>
+          <select
+            value={topic}
+            onChange={(event) => setTopic(event.target.value)}
+            className="rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 focus:border-blue-400 focus:bg-white focus:outline-none"
+          >
+            <option value="">Chưa chọn</option>
+            {topics.map((item) => (
+              <option key={item} value={item}>
+                {item}
               </option>
             ))}
           </select>
