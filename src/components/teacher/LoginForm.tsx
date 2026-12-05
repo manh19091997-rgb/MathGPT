@@ -8,8 +8,8 @@ type Mode = "login" | "signup";
 export default function LoginForm() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("gaugaudev@gmail.com");
+  const [password, setPassword] = useState("Hieu0001");
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
