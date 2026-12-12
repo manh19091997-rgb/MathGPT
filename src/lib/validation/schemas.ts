@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { ALL_TOPICS } from "@/lib/topics";
+import { OTHER_TOPIC } from "@/lib/topics";
 
 
 const displayNameSchema = z
@@ -15,15 +15,25 @@ export const classNameSchema = z
   .min(1, "Tên lớp không được để trống")
   .max(100, "Tên lớp tối đa 100 ký tự");
 
-const topicSchema = z
-  .enum(["", ...ALL_TOPICS], { message: "Dạng bài không hợp lệ" })
-  .optional();
+export const topicNameSchema = z
+  .string({ message: "Tên dạng bài không hợp lệ" })
+  .trim()
+  .min(1, "Tên dạng bài không được để trống")
+  .max(100, "Tên dạng bài tối đa 100 ký tự")
+  .refine((name) => name !== OTHER_TOPIC, "Tên này dành riêng cho hệ thống");
+
+const topicSchema = z.string().trim().max(100, "Dạng bài tối đa 100 ký tự").optional();
 
 export const gradeSchema = z
   .number({ message: "Khối lớp không hợp lệ" })
   .int("Khối lớp phải là số nguyên")
   .min(6, "Khối lớp từ 6 đến 9")
   .max(9, "Khối lớp từ 6 đến 9");
+
+export const createTopicSchema = z.object({
+  grade: gradeSchema,
+  name: topicNameSchema,
+});
 
 export const teacherSignupSchema = z.object({
   email: z

@@ -4,10 +4,10 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 
-import { topicsForGrade } from "@/lib/topics";
 import ImageField from "@/components/teacher/ImageField";
 import EditorBoundary from "@/components/ui/EditorBoundary";
 import FormulaTextarea from "@/components/ui/FormulaTextarea";
+import TopicPicker from "@/components/teacher/TopicPicker";
 import FullScreenLoading from "@/components/ui/FullScreenLoading";
 import MathText from "@/components/ui/MathText";
 import {
@@ -115,10 +115,8 @@ export default function AssignmentComposer({
   );
   const [name, setName] = useState(initial?.name ?? "");
   const [description] = useState(initial?.description ?? "");
-  const [selectedTopic, setTopic] = useState(initial?.topic ?? "");
+  const [topic, setTopic] = useState(initial?.topic ?? "");
   const grade = classes.find((c) => c.id === classId)?.grade;
-  const topics = topicsForGrade(grade);
-  const topic = topics.includes(selectedTopic) ? selectedTopic : "";
   const [startAt] = useState(isoToLocalInput(initial?.startAt ?? null));
   const [maxScore] = useState(initial?.maxScore ?? 10);
   const [support] = useState<SupportConfig>(
@@ -478,7 +476,10 @@ export default function AssignmentComposer({
           <select
             value={classId}
             disabled={isEditing}
-            onChange={(event) => setClassId(event.target.value)}
+            onChange={(event) => {
+              setClassId(event.target.value);
+              setTopic("");
+            }}
             className="rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 focus:border-blue-400 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
           >
             {classes.map((klass) => (
@@ -489,21 +490,7 @@ export default function AssignmentComposer({
           </select>
         </label>
 
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-blue-900">Dạng bài</span>
-          <select
-            value={topic}
-            onChange={(event) => setTopic(event.target.value)}
-            className="rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 focus:border-blue-400 focus:bg-white focus:outline-none"
-          >
-            <option value="">Chưa chọn</option>
-            {topics.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-        </label>
+        <TopicPicker grade={grade} value={topic} onChange={setTopic} />
 
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-blue-900">Tên bài tập</span>

@@ -10,6 +10,7 @@ import {
   readSolutionFromImage,
 } from "@/lib/ai/vision";
 import { extractPdfText } from "@/lib/pdf";
+import { listTopicsForTeacher } from "@/lib/db/topics";
 import { getImage } from "@/lib/storage";
 import { gradeSchema } from "@/lib/validation/schemas";
 
@@ -22,11 +23,18 @@ const extractSchema = z.object({
 
 async function withTopic<T extends { content: string }>(
   problem: T,
+  teacherId: string,
   grade: number | undefined,
 ): Promise<T & { topic: string }> {
+  if (!grade) return { ...problem, topic: "" };
+  const topics = await listTopicsForTeacher(teacherId, grade);
   return {
     ...problem,
-    topic: grade ? await classifyTopic(problem.content, grade) : "",
+    topic: await classifyTopic(
+      problem.content,
+      grade,
+      topics.map((topic) => topic.name),
+    ),
   };
 }
 
@@ -79,6 +87,7 @@ export async function POST(request: Request) {
         return jsonOk({
           problem: await withTopic(
             await readProblemFromText(text),
+            teacher.id,
             parsed.data.grade,
           ),
         });
@@ -86,6 +95,7 @@ export async function POST(request: Request) {
       return jsonOk({
         problem: await withTopic(
           await readProblemFromImage(image.buffer, image.contentType),
+          teacher.id,
           parsed.data.grade,
         ),
       });
