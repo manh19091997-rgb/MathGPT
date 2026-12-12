@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 
+import { confirmDialog } from "@/components/ui/ConfirmDialog";
+import { isLongExpectedAnswer } from "@/lib/answerCheck";
 import ImageField from "@/components/teacher/ImageField";
 import EditorBoundary from "@/components/ui/EditorBoundary";
 import FormulaTextarea from "@/components/ui/FormulaTextarea";
@@ -382,6 +384,17 @@ export default function AssignmentComposer({
       return;
     }
 
+    if (isLongExpectedAnswer(question.expectedAnswer)) {
+      const confirmed = await confirmDialog({
+        title: "Đáp án chuẩn đang quá dài",
+        message:
+          "Ô “Đáp án chuẩn” nên chỉ ghi kết quả cuối (ví dụ x = 3; y = 1). Nếu để cả các bước giải ở đây, AI chấm có thể báo “chưa đủ” cho bài làm đúng và che nhầm số trong gợi ý. Các bước giải nên nằm ở ô “Lời giải tham khảo”.",
+        confirmLabel: "Vẫn lưu",
+        cancelLabel: "Quay lại sửa",
+      });
+      if (!confirmed) return;
+    }
+
     setBusy(true);
     await run(
       status === "published" ? "Đang duyệt và xuất bản…" : "Đang lưu bài tập…",
@@ -589,6 +602,36 @@ export default function AssignmentComposer({
                     rows={2}
                   />
                 </EditorBoundary>
+                {isLongExpectedAnswer(question.expectedAnswer) ? (
+                  <div
+                    role="alert"
+                    className="flex flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+                  >
+                    <span>
+                      ⚠️ Đáp án này dài như một lời giải. Ô này chỉ nên ghi kết
+                      quả cuối (ví dụ x = 3; y = 1), còn các bước giải thì để ở
+                      ô “Lời giải tham khảo” — nếu không, AI chấm có thể báo
+                      “chưa đủ” cho bài làm đúng.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateQuestion({
+                          expectedAnswer: "",
+                          referenceSolution: [
+                            question.referenceSolution.trim(),
+                            question.expectedAnswer.trim(),
+                          ]
+                            .filter(Boolean)
+                            .join("\n"),
+                        })
+                      }
+                      className="self-start rounded-full bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-700"
+                    >
+                      Chuyển sang Lời giải, rồi nhập kết quả ngắn
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
               <div className="flex flex-col gap-1.5">
