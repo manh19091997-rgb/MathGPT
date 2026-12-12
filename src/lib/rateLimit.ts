@@ -34,10 +34,3 @@ export function rateLimit(
   bucket.count += 1;
   return { ok: true, retryAfterSeconds: 0 };
 }
-
-export function cleanupRateLimits(): void {
-  const now = Date.now();
-  for (const [key, bucket] of buckets) {
-    if (bucket.resetAt <= now) buckets.delete(key);
-  }
-}

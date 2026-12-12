@@ -1,6 +1,10 @@
 import "server-only";
 
 import { createServiceClient } from "@/lib/supabase/server";
+import {
+  INVALID_TOPIC_MESSAGE,
+  isTopicAllowedForClass,
+} from "@/lib/db/topics";
 import type { AssignmentRow } from "@/lib/db/types";
 
 
@@ -131,6 +135,12 @@ export async function createAssignmentForTeacher(
     throw new Error("Lớp áp dụng không tồn tại hoặc không thuộc quyền của bạn.");
   }
 
+  if (
+    !(await isTopicAllowedForClass(teacherId, input.classId, input.topic ?? ""))
+  ) {
+    throw new Error(INVALID_TOPIC_MESSAGE);
+  }
+
   const { data: assignment, error: assignmentError } = await service
     .from("assignments")
     .insert({
@@ -244,6 +254,26 @@ export async function updateAssignmentContentForTeacher(
   input: EditAssignmentInput,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const service = createServiceClient();
+
+  const { data: existing } = await service
+    .from("assignments")
+    .select("class_id, topic")
+    .eq("id", assignmentId)
+    .eq("teacher_id", teacherId)
+    .maybeSingle();
+  if (!existing) {
+    return { ok: false, error: "Không tìm thấy bài tập của bạn." };
+  }
+  if (
+    !(await isTopicAllowedForClass(
+      teacherId,
+      existing.class_id,
+      input.topic ?? "",
+      existing.topic,
+    ))
+  ) {
+    return { ok: false, error: INVALID_TOPIC_MESSAGE };
+  }
 
   const { data, error } = await service
     .from("assignments")

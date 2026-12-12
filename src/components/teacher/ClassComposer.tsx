@@ -9,7 +9,7 @@ import type { Grade } from "@/types/chat";
 export default function ClassComposer() {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [grade, setGrade] = useState<Grade>(6);
+  const [grade, setGrade] = useState<Grade>(9);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -54,7 +54,7 @@ export default function ClassComposer() {
           type="text"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder="Ví dụ: Lớp 7A"
+          placeholder="Ví dụ: Lớp 9A"
           maxLength={100}
           className="rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
         />

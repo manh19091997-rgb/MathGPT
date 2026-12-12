@@ -3,45 +3,15 @@ export const OTHER_TOPIC = "Khác";
 export const MIN_SUBMISSIONS_PER_TOPIC = 3;
 
 export const DEFAULT_TOPICS_BY_GRADE: Record<number, string[]> = {
-  6: [
-    "Số tự nhiên và tính chia hết",
-    "Số nguyên",
-    "Phân số",
-    "Số thập phân, tỉ số phần trăm",
-    "Hình phẳng và đối xứng",
-    "Điểm, đường thẳng, đoạn thẳng, góc",
-    "Thống kê và xác suất",
-  ],
-  7: [
-    "Số hữu tỉ, số thực",
-    "Tỉ lệ thức, đại lượng tỉ lệ",
-    "Biểu thức đại số, đa thức một biến",
-    "Góc, đường thẳng song song",
-    "Tam giác",
-    "Hình khối (hộp chữ nhật, lăng trụ)",
-    "Thống kê và xác suất",
-  ],
-  8: [
-    "Đa thức nhiều biến, hằng đẳng thức",
-    "Phân tích đa thức thành nhân tử",
-    "Phân thức đại số",
-    "Phương trình bậc nhất một ẩn, giải toán bằng cách lập phương trình",
-    "Hàm số bậc nhất và đồ thị",
-    "Tứ giác",
-    "Định lí Thalès, tam giác đồng dạng",
-    "Định lí Pythagore",
-    "Hình chóp",
-    "Thống kê và xác suất",
-  ],
   9: [
-    "Hệ phương trình bậc nhất hai ẩn",
-    "Bất phương trình bậc nhất một ẩn",
-    "Căn bậc hai, căn bậc ba",
-    "Hàm số y = ax² và phương trình bậc hai",
-    "Hệ thức lượng trong tam giác vuông",
-    "Đường tròn, góc với đường tròn",
-    "Đa giác đều, hình trụ, nón, cầu",
-    "Thống kê và xác suất",
+    "Giải hệ phương trình đơn giản bằng phương pháp cộng, phương pháp thế và phương pháp đặt ẩn phụ",
+    "Giải và biện luận hệ phương trình theo tham số m",
+    "Tìm m để hệ phương trình có nghiệm (x;y) thỏa điều kiện cho trước",
+    "Giải bài toán bằng cách lập hệ phương trình: Dạng toán tìm số",
+    "Giải bài toán bằng cách lập hệ phương trình: Dạng toán chuyển động",
+    "Giải bài toán bằng cách lập hệ phương trình: Dạng toán công việc làm chung làm riêng, vòi nước",
+    "Giải bài toán bằng cách lập hệ phương trình: Dạng toán tỉ lệ phần trăm (%), năng suất",
+    "Giải bài toán bằng cách lập hệ phương trình: Dạng toán sử dụng các kiến thức vật lý, hóa học",
   ],
 };
 

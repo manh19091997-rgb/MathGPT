@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.1.23"],
   cacheComponents: true,
   partialPrefetching: true,
+  async redirects() {
+    return [{ source: "/chat", destination: "/me", permanent: false }];
+  },
   turbopack: {
     rules: {
       "*.css": {

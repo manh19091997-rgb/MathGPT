@@ -36,7 +36,9 @@ export default function TopicPicker({
   value: string;
   onChange: (topic: string) => void;
 }) {
-  const [topics, setTopics] = useState<Topic[]>([]);
+  const [loaded, setLoaded] = useState<{ grade: number; topics: Topic[] } | null>(
+    null,
+  );
   const [adding, setAdding] = useState(false);
   const [managing, setManaging] = useState(false);
   const [newName, setNewName] = useState("");
@@ -44,19 +46,33 @@ export default function TopicPicker({
   const [editName, setEditName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
 
+  const topics = loaded && loaded.grade === grade ? loaded.topics : null;
+
   const fetchTopics = useCallback(async (): Promise<Topic[]> => {
-    if (!grade) return [];
     const data = await callApi(`/api/teacher/topics?grade=${grade}`);
     return data.topics;
   }, [grade]);
 
-  const reload = async () => setTopics(await fetchTopics());
+  const reload = async () => {
+    if (grade) setLoaded({ grade, topics: await fetchTopics() });
+  };
 
   useEffect(() => {
+    if (!grade) return;
+    let cancelled = false;
     fetchTopics()
-      .then(setTopics)
-      .catch((error: Error) => setMessage(error.message));
-  }, [fetchTopics]);
+      .then((list) => {
+        if (cancelled) return;
+        setMessage(null);
+        setLoaded({ grade, topics: list });
+      })
+      .catch((error: Error) => {
+        if (!cancelled) setMessage(error.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [grade, fetchTopics]);
 
   const attempt = async (action: () => Promise<void>) => {
     setMessage(null);
@@ -138,11 +154,14 @@ export default function TopicPicker({
         className={inputClass}
       >
         <option value="">Chưa chọn</option>
-        {topics.map((topic) => (
+        {topics?.map((topic) => (
           <option key={topic.id} value={topic.name}>
             {topic.name}
           </option>
         ))}
+        {topics && value && value !== OTHER_TOPIC && !topics.some((t) => t.name === value) ? (
+          <option value={value}>{value} (không còn trong danh sách)</option>
+        ) : null}
         <option value={OTHER_TOPIC}>{OTHER_TOPIC}</option>
         <option value={ADD_NEW}>+ Thêm dạng bài mới…</option>
       </select>
@@ -185,7 +204,7 @@ export default function TopicPicker({
 
       {managing ? (
         <ul className="flex flex-col gap-1 rounded-2xl border border-blue-100 bg-blue-50/40 p-3">
-          {topics.map((topic) => (
+          {(topics ?? []).map((topic) => (
             <li key={topic.id} className="flex items-center gap-2 text-sm">
               {editingId === topic.id ? (
                 <>
@@ -239,7 +258,7 @@ export default function TopicPicker({
               )}
             </li>
           ))}
-          {topics.length === 0 ? (
+          {topics?.length === 0 ? (
             <li className="text-sm text-blue-600">Chưa có dạng bài nào.</li>
           ) : null}
         </ul>

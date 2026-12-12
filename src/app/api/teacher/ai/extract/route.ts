@@ -27,15 +27,20 @@ async function withTopic<T extends { content: string }>(
   grade: number | undefined,
 ): Promise<T & { topic: string }> {
   if (!grade) return { ...problem, topic: "" };
-  const topics = await listTopicsForTeacher(teacherId, grade);
-  return {
-    ...problem,
-    topic: await classifyTopic(
-      problem.content,
-      grade,
-      topics.map((topic) => topic.name),
-    ),
-  };
+  try {
+    const topics = await listTopicsForTeacher(teacherId, grade);
+    return {
+      ...problem,
+      topic: await classifyTopic(
+        problem.content,
+        grade,
+        topics.map((topic) => topic.name),
+      ),
+    };
+  } catch (error) {
+    console.error("Không phân loại được dạng bài:", error);
+    return { ...problem, topic: "" };
+  }
 }
 
 export async function POST(request: Request) {

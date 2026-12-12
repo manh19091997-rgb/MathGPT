@@ -17,10 +17,17 @@ export const classNameSchema = z
 
 export const topicNameSchema = z
   .string({ message: "Tên dạng bài không hợp lệ" })
-  .trim()
-  .min(1, "Tên dạng bài không được để trống")
-  .max(100, "Tên dạng bài tối đa 100 ký tự")
-  .refine((name) => name !== OTHER_TOPIC, "Tên này dành riêng cho hệ thống");
+  .transform((name) => name.trim().replace(/\s+/g, " "))
+  .pipe(
+    z
+      .string()
+      .min(1, "Tên dạng bài không được để trống")
+      .max(100, "Tên dạng bài tối đa 100 ký tự")
+      .refine(
+        (name) => name.toLowerCase() !== OTHER_TOPIC.toLowerCase(),
+        "Tên này dành riêng cho hệ thống",
+      ),
+  );
 
 const topicSchema = z.string().trim().max(100, "Dạng bài tối đa 100 ký tự").optional();
 

@@ -66,14 +66,6 @@ async function StudentOverview() {
         <EmptyState
           title="Chưa có bài tập nào"
           description="Khi giáo viên giao bài, danh sách bài tập sẽ hiển thị tại đây kèm trạng thái."
-          action={
-            <Link
-              href="/chat"
-              className="rounded-2xl border border-blue-200 bg-white px-5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
-            >
-              Thử giao diện Gia sư AI →
-            </Link>
-          }
         />
       ) : (
         <section className="flex flex-col gap-3">
