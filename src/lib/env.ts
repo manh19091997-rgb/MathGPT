@@ -13,10 +13,6 @@ const envSchema = z.object({
 
 export type AppEnv = z.infer<typeof envSchema>;
 
-export function getOpenAIKey(): string | undefined {
-  return process.env.OPENAI_API_KEY || undefined;
-}
-
 let cached: AppEnv | null = null;
 
 export function getEnv(): AppEnv {

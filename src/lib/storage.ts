@@ -46,8 +46,3 @@ export async function getImage(
   const buffer = Buffer.from(await data.arrayBuffer());
   return { buffer, contentType: data.type || "image/png" };
 }
-
-export async function deleteImage(path: string): Promise<void> {
-  const service = createServiceClient();
-  await service.storage.from(BUCKET).remove([path]);
-}

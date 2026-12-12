@@ -3,13 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { DEV_PREFILL } from "@/config/devPrefill";
+
 type Mode = "login" | "signup";
 
 export default function LoginForm() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("login");
-  const [email, setEmail] = useState("manh19091997@gmail.com");
-  const [password, setPassword] = useState("123456");
+  const [email, setEmail] = useState(DEV_PREFILL.teacherEmail);
+  const [password, setPassword] = useState(DEV_PREFILL.teacherPassword);
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

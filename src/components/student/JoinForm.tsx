@@ -2,6 +2,8 @@
 
 import { useState, useSyncExternalStore } from "react";
 
+import { DEV_PREFILL } from "@/config/devPrefill";
+
 interface JoinFormProps {
   initialCode: string;
 }
@@ -11,8 +13,8 @@ const getHydratedSnapshot = () => true;
 const getServerHydratedSnapshot = () => false;
 
 export default function JoinForm({ initialCode }: JoinFormProps) {
-  const [classCode, setClassCode] = useState(initialCode || "49GD9R");
-  const [displayName, setDisplayName] = useState("Nguyễn Văn An");
+  const [classCode, setClassCode] = useState(initialCode || DEV_PREFILL.classCode);
+  const [displayName, setDisplayName] = useState(DEV_PREFILL.studentName);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const hydrated = useSyncExternalStore(
