@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   aggregateTopics,
   groupWeakStudents,
-  topicsForGrade,
 } from "@/lib/topics";
 
 const entry = (
@@ -21,18 +20,13 @@ const entry = (
 });
 
 describe("topics", () => {
-  it("mỗi khối có mục Khác, khối lạ không có gì", () => {
-    expect(topicsForGrade(6).at(-1)).toBe("Khác");
-    expect(topicsForGrade(10)).toEqual([]);
-  });
-
-  it("dưới 3 bài không xếp trên dạng đủ dữ liệu, bỏ topic gõ tự do", () => {
+  it("dưới 3 bài không xếp trên dạng đủ dữ liệu, bỏ bài chưa chọn dạng", () => {
     const stats = aggregateTopics([
       entry("Căn bậc hai, căn bậc ba", false),
       entry("Hệ phương trình bậc nhất hai ẩn", false, 2),
       entry("Hệ phương trình bậc nhất hai ẩn", true, 1),
       entry("Hệ phương trình bậc nhất hai ẩn", true),
-      entry("gõ tự do", false),
+      entry("", false),
     ]);
 
     expect(stats.map((s) => [s.topic, s.enoughData, s.wrongCount])).toEqual([

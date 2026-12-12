@@ -3,14 +3,15 @@ import "server-only";
 import { z } from "zod";
 
 import { chatJSON } from "@/lib/ai/vision";
-import { topicsForGrade } from "@/lib/topics";
+import { OTHER_TOPIC } from "@/lib/topics";
 
 export async function classifyTopic(
   content: string,
   grade: number,
+  teacherTopics: string[],
 ): Promise<string> {
-  const topics = topicsForGrade(grade);
-  if (topics.length === 0 || !content.trim()) return "";
+  const topics = [...teacherTopics, OTHER_TOPIC];
+  if (teacherTopics.length === 0 || !content.trim()) return "";
 
   try {
     const result = await chatJSON(

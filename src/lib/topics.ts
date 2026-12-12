@@ -2,7 +2,7 @@ export const OTHER_TOPIC = "Khác";
 
 export const MIN_SUBMISSIONS_PER_TOPIC = 3;
 
-const TOPICS_BY_GRADE: Record<number, string[]> = {
+export const DEFAULT_TOPICS_BY_GRADE: Record<number, string[]> = {
   6: [
     "Số tự nhiên và tính chia hết",
     "Số nguyên",
@@ -45,15 +45,6 @@ const TOPICS_BY_GRADE: Record<number, string[]> = {
   ],
 };
 
-export function topicsForGrade(grade: number | undefined): string[] {
-  const topics = grade ? TOPICS_BY_GRADE[grade] : undefined;
-  return topics ? [...topics, OTHER_TOPIC] : [];
-}
-
-export const ALL_TOPICS: string[] = [
-  ...new Set([...Object.values(TOPICS_BY_GRADE).flat(), OTHER_TOPIC]),
-];
-
 export interface TopicEntry {
   memberId: string;
   memberName: string;
@@ -92,7 +83,7 @@ export interface TopicStat {
 export function aggregateTopics(entries: TopicEntry[]): TopicStat[] {
   const groups = new Map<string, TopicEntry[]>();
   for (const entry of entries) {
-    if (!ALL_TOPICS.includes(entry.topic)) continue;
+    if (!entry.topic) continue;
     const key = `${entry.grade}|${entry.topic}`;
     groups.set(key, [...(groups.get(key) ?? []), entry]);
   }
