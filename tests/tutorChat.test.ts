@@ -30,7 +30,6 @@ const context: TutorContext = {
   assignmentOpen: true,
   submissionId: "sub-1",
   answer: "3x = 15",
-  referenceMaterials: [],
 };
 
 describe("answerTutorChat — lưu bài làm kèm phản hồi", () => {

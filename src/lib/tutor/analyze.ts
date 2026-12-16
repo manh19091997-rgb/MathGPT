@@ -92,7 +92,6 @@ export async function analyzeStudentAnswer(
         verification,
         errorRepeatCount,
         maxHintLevel: Math.min(context.maxHintLevel, 3),
-        referenceMaterials: context.referenceMaterials,
         lineFacts: lineFacts(lines, context.problemContent),
       });
       aiUsed = true;

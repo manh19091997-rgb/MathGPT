@@ -6,8 +6,13 @@ import type { TutorContext } from "@/lib/db/tutor";
 import { answerTutorChat } from "@/lib/tutor/chat";
 
 import { CHAT_EVAL_CASES, type ChatEvalCase } from "./eval/chatCases";
+import { trackOpenAIUsage } from "./eval/usage";
 
 vi.mock("next/server", () => ({ after: () => {} }));
+vi.mock("@/lib/ai/openaiParams", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/openaiParams")>()),
+  DEFAULT_OPENAI_MODEL: process.env.EVAL_MODEL || "gpt-5.6-luna",
+}));
 vi.mock("@/lib/db/tutor", () => ({ saveTutorFeedback: vi.fn(async () => {}) }));
 
 try {
@@ -25,6 +30,7 @@ const RUNS = Number(process.env.EVAL_RUNS ?? 1);
 const CONCURRENCY = 4;
 const JUDGE_MODEL = process.env.EVAL_JUDGE_MODEL || "gpt-4.1";
 const MAX_WORDS = 90;
+const usage = trackOpenAIUsage(process.env.EVAL_MODEL || "gpt-5.6-luna");
 
 function contextFor(c: ChatEvalCase): TutorContext {
   return {
@@ -43,7 +49,6 @@ function contextFor(c: ChatEvalCase): TutorContext {
     assignmentOpen: true,
     submissionId: "sub-eval",
     answer: c.lines.join("\n"),
-    referenceMaterials: [],
   };
 }
 
@@ -144,7 +149,7 @@ describe.skipIf(!enabled)("eval chat gia sư (RUN_AI_EVAL=1)", () => {
     );
     const n = results.length;
     const latencies = results.map((r) => r.ms).sort((a, b) => a - b);
-    const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+    const model = process.env.EVAL_MODEL || "gpt-5.6-luna";
     const summary = {
       model,
       judge: JUDGE_MODEL,
@@ -166,6 +171,7 @@ describe.skipIf(!enabled)("eval chat gia sư (RUN_AI_EVAL=1)", () => {
       ),
       avgWords: Math.round(results.reduce((s, r) => s + r.words, 0) / n),
       p50ms: latencies[Math.floor(n / 2)],
+      usage,
     };
     const failures = results.filter(
       (r) => !r.pass || r.leak || r.words > MAX_WORDS || r.questions > 1,

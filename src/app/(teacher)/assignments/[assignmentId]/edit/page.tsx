@@ -96,7 +96,6 @@ async function EditView({
           support,
           problem,
           classId: detail.class_id,
-          referenceMaterials: detail.reference_materials ?? [],
         }}
       />
     </div>

@@ -107,7 +107,6 @@ export async function answerTutorChat(
     maxHintLevel,
     history: input.history,
     internalNotes,
-    referenceMaterials: tutorContext.referenceMaterials,
   };
 
   let answer = await chatWithTutor({ ...baseCtx, message: input.message });

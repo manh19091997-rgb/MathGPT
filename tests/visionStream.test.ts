@@ -87,4 +87,21 @@ describe("chatJSON — đọc stream của OpenAI", () => {
     );
     expect(sent.stream).toBe(false);
   });
+  it("lỗi 429 → chờ rồi gửi lại y nguyên, không kèm thông báo JSON sai", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("rate limited", { status: 429 }))
+      .mockResolvedValueOnce(
+        Response.json({ choices: [{ message: { content: '{"answer":"ok"}' } }] }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = chatJSON(messages, schema, JSON_SCHEMA);
+    await vi.advanceTimersByTimeAsync(3000);
+    await expect(pending).resolves.toEqual({ answer: "ok" });
+    vi.useRealTimers();
+    const first = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    const second = JSON.parse(String(fetchMock.mock.calls[1][1].body));
+    expect(second.messages).toEqual(first.messages);
+  });
 });

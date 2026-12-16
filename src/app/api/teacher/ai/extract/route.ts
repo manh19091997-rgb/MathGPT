@@ -4,7 +4,6 @@ import { jsonError, jsonOk } from "@/lib/api";
 import { classifyTopic } from "@/lib/ai/topicClassifier";
 import { getCurrentTeacher } from "@/lib/auth/teacher";
 import {
-  extractTextFromImage,
   readProblemFromImage,
   readProblemFromText,
   readSolutionFromImage,
@@ -16,7 +15,7 @@ import { gradeSchema } from "@/lib/validation/schemas";
 
 const extractSchema = z.object({
   path: z.string().min(1),
-  mode: z.enum(["problem", "solution", "material"]),
+  mode: z.enum(["problem", "solution"]),
   problemContent: z.string().max(8000).optional(),
   grade: gradeSchema.optional(),
 });
@@ -63,22 +62,6 @@ export async function POST(request: Request) {
   }
 
   try {
-    if (parsed.data.mode === "material") {
-      if (image.contentType === "application/pdf") {
-        const text = await extractPdfText(image.buffer);
-        if (!text) {
-          return jsonError(
-            422,
-            "no_text",
-            "Không đọc được văn bản trong PDF (có thể là bản ảnh chụp) — hãy dùng ảnh PNG/JPG để AI đọc bằng thị giác.",
-          );
-        }
-        return jsonOk({ text });
-      }
-      const text = await extractTextFromImage(image.buffer, image.contentType);
-      return jsonOk({ text });
-    }
-
     if (parsed.data.mode === "problem") {
       if (image.contentType === "application/pdf") {
         const text = await extractPdfText(image.buffer);

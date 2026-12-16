@@ -562,6 +562,50 @@ describe("analyzeAnswerText — tách dòng bài làm, chỉ ra dòng sai", () =
     expect(out.verification.definiteError).toBe(false);
   });
 
+  it("thế một ẩn từ dòng trước → không phán sai dòng thế, chỉ ra đúng dòng khai triển sai", () => {
+    const word =
+      "Cần trộn bao nhiêu gam dung dịch muối 10% với dung dịch muối 30% để được 400 gam dung dịch muối 15%?";
+    const right = analyzeAnswerText(
+      "x + y = 400\n0,1x + 0,3y = 60\n0,1(400 - y) + 0,3y = 60\n40 + 0,2y = 60",
+      word,
+    );
+    expect(right.errorLine).toBeNull();
+    const wrong = analyzeAnswerText(
+      "x + y = 400\n0,1x + 0,3y = 60\n0,1(400 - y) + 0,3y = 60\n40 + 0,4y = 60",
+      word,
+    );
+    expect(wrong.errorLine).toBe("40 + 0,4y = 60");
+  });
+
+  it("dòng thế ẩn sai → máy bắt đúng dòng thế", () => {
+    const word =
+      "Cần trộn bao nhiêu gam dung dịch muối 10% với dung dịch muối 30% để được 400 gam dung dịch muối 15%?";
+    const out = analyzeAnswerText(
+      "x + y = 400\n0,1x + 0,3y = 60\n0,1(400 - y) + 0,3y = 50",
+      word,
+    );
+    expect(out.errorLine).toBe("0,1(400 - y) + 0,3y = 50");
+    expect(out.verification.method).toBe("substitution");
+  });
+
+  it("khử ẩn bằng cách cộng hai phương trình đã lập → đúng; sai → bắt", () => {
+    const word =
+      "Tìm hai số biết tổng của chúng bằng 59 và ba lần số thứ nhất hơn hai lần số thứ hai là 7.";
+    const right = analyzeAnswerText("x + y = 59\n3x - 2y = 7\n5x = 125", word);
+    expect(right.errorLine).toBeNull();
+    const wrong = analyzeAnswerText("x + y = 59\n3x - 2y = 7\n5x = 120", word);
+    expect(wrong.errorLine).toBe("5x = 120");
+  });
+
+  it("đổi tập ẩn nhưng không có phương trình nào để thế → chưa đủ cơ sở, không phán sai", () => {
+    const r = verifySolution({
+      content: "0,2y = 20",
+      previousContent: "0,1x + 0,3y = 60",
+    });
+    expect(r.definiteError).toBe(false);
+    expect(r.status).toBe("partial");
+  });
+
   it("hệ 2 ẩn làm đúng → KHÔNG bị dòng trung gian phán oan", () => {
     const sys =
       "Giải hệ: $$\\begin{cases} 3x + 2y = 6 \\\\ 2x - 2y = 14 \\end{cases}$$";

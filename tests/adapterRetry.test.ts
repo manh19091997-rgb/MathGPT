@@ -35,7 +35,6 @@ function makeContext(): AnalyzeAnswerContext {
     },
     errorRepeatCount: 0,
     maxHintLevel: 3,
-    referenceMaterials: [],
   };
 }
 
@@ -226,7 +225,7 @@ describe("missingStep — AI chấm thiếu bước phải chỉ ra bước cụ
     });
     expect(result.errorKind).toBe("INCOMPLETE");
     const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
-    expect(body.model).toBe("gpt-4.1");
+    expect(body.model).toBe("gpt-5.6-luna");
   });
 
   it("đổi chỗ giá trị hai ẩn → không hạ thành đúng", async () => {

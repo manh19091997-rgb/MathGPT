@@ -94,7 +94,6 @@ interface AssignmentComposerProps {
     support: SupportConfig;
     problem: QuestionDraft;
     classId: string;
-    referenceMaterials?: Array<{ filename: string; text: string }>;
   };
 }
 
@@ -148,9 +147,6 @@ export default function AssignmentComposer({
       setLoading(null);
     }
   };
-  const [materials] = useState<Array<{ filename: string; text: string }>>(
-    initial?.referenceMaterials ?? [],
-  );
 
   const updateQuestion = (patch: Partial<QuestionDraft>) => {
     setQuestion((previous) => ({ ...previous, ...patch }));
@@ -416,7 +412,6 @@ export default function AssignmentComposer({
             answerOpenAt: support.answerOpenAt
               ? new Date(support.answerOpenAt).toISOString()
               : null,
-            referenceMaterials: materials,
             problem: {
               content: question.content.trim(),
               type: question.type,

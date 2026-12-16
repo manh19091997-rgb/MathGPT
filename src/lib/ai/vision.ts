@@ -10,6 +10,13 @@ import {
 import { FORMAT_RULE, FORMAT_JSON } from "@/lib/ai/formatRule";
 import { SOLUTION_SAMPLE } from "@/lib/ai/examples/solutionSample";
 import { partialJsonString, repairFormFeeds } from "@/lib/ai/jsonRepair";
+import {
+  DEFAULT_OPENAI_MODEL,
+  SOLUTION_MODEL,
+  SOLUTION_REASONING,
+  samplingParams,
+  type ReasoningEffort,
+} from "@/lib/ai/openaiParams";
 import { hasUniqueSolution, verifyFinalAnswer } from "@/lib/math/verify";
 
 export const extractedProblemSchema = z.object({
@@ -82,14 +89,16 @@ export async function chatJSON<T>(
   }>,
   schema: z.ZodType<T>,
   jsonSchema: Record<string, unknown>,
-  opts?: { maxTokens?: number; onText?: (soFar: string) => void },
+  opts?: {
+    maxTokens?: number;
+    onText?: (soFar: string) => void;
+    model?: string;
+    reasoningEffort?: ReasoningEffort;
+  },
 ): Promise<T> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error("Chưa cấu hình OPENAI_API_KEY");
-  const model =
-    process.env.OPENAI_VISION_MODEL ||
-    process.env.OPENAI_MODEL ||
-    "gpt-4o-mini";
+  const model = opts?.model || DEFAULT_OPENAI_MODEL;
 
   const TIMEOUT_MS = 45_000;
   const RETRY_HINT =
@@ -105,8 +114,12 @@ export async function chatJSON<T>(
       signal: AbortSignal.timeout(TIMEOUT_MS),
       body: JSON.stringify({
         model,
-        temperature: 0.2,
-        max_tokens: opts?.maxTokens ?? 6000,
+        ...samplingParams(
+          model,
+          0.2,
+          opts?.maxTokens ?? 6000,
+          opts?.reasoningEffort,
+        ),
         stream: Boolean(opts?.onText),
         messages: retryHint
           ? [...messages, { role: "user", content: retryHint }]
@@ -141,16 +154,22 @@ export async function chatJSON<T>(
     return parsed.data;
   };
 
+  const isRateLimited = (e: unknown): boolean =>
+    e instanceof Error && e.message.startsWith("Lỗi OpenAI 429");
   const isRetryable = (e: unknown): boolean =>
     e instanceof Error &&
-    (e.message === "__CUT__" || e.name === "TimeoutError");
+    (e.message === "__CUT__" || e.name === "TimeoutError" || isRateLimited(e));
 
   try {
     return await callOnce();
   } catch (error) {
     if (isRetryable(error)) {
+      const rateLimited = isRateLimited(error);
+      if (rateLimited) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
       try {
-        return await callOnce(RETRY_HINT);
+        return await callOnce(rateLimited ? undefined : RETRY_HINT);
       } catch (retryError) {
         if (retryError instanceof Error && retryError.message === "__CUT__") {
           throw new Error("AI trả về JSON bị cắt giữa chừng — thử lại sau.");
@@ -283,43 +302,6 @@ export async function readProblemFromText(
     normalizeExtractedProblem,
     checkExtracted,
   );
-}
-
-export async function extractTextFromImage(
-  image: Buffer,
-  mimeType: string,
-): Promise<string> {
-  const result = await chatJSON(
-    [
-      {
-        role: "system",
-        content:
-          "Bạn là trợ lý trích xuất văn bản. Hãy đọc ảnh và ghi lại TOÀN BỘ nội dung văn bản (kể cả công thức — ghi dưới dạng LaTeX trong cặp $...$). " +
-          "Giữ nguyên bố cục, đánh số mục nếu có. Trả về JSON đúng cấu trúc.",
-      },
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: "Hãy trích xuất toàn bộ văn bản trong ảnh này.",
-          },
-          {
-            type: "image_url",
-            image_url: { url: imageDataUrl(image, mimeType) },
-          },
-        ],
-      },
-    ],
-    z.object({ text: z.string() }),
-    {
-      type: "object",
-      properties: { text: { type: "string" } },
-      required: ["text"],
-      additionalProperties: false,
-    },
-  );
-  return result.text;
 }
 
 export async function readSolutionFromImage(
@@ -579,12 +561,16 @@ export async function generateSolutionDraft(
     ],
     mergedSolutionSchema,
     MERGED_JSON_SCHEMA,
-    onPartial && {
-      onText: (soFar) =>
-        onPartial({
-          expectedAnswer: partialJsonString(soFar, "expectedAnswer"),
-          referenceSolution: partialJsonString(soFar, "referenceSolution"),
-        }),
+    {
+      model: SOLUTION_MODEL,
+      reasoningEffort: SOLUTION_REASONING,
+      ...(onPartial && {
+        onText: (soFar: string) =>
+          onPartial({
+            expectedAnswer: partialJsonString(soFar, "expectedAnswer"),
+            referenceSolution: partialJsonString(soFar, "referenceSolution"),
+          }),
+      }),
     },
   );
 

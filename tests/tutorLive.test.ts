@@ -31,7 +31,6 @@ describe.skipIf(!hasKey)("gia sư AI — request thật", () => {
         verification,
         errorRepeatCount: 0,
         maxHintLevel: 2,
-        referenceMaterials: [],
       }),
       verification,
     );
@@ -54,7 +53,6 @@ describe.skipIf(!hasKey)("gia sư AI — request thật", () => {
       internalNotes: [
         "Dòng 1: ĐÚNG — Nghiệm x = -5 thỏa mãn phương trình — đáp số đúng.",
       ],
-      referenceMaterials: [],
     });
     console.log("chat:", answer);
     expect(answer.length).toBeGreaterThan(0);
@@ -80,7 +78,6 @@ describe.skipIf(!hasKey)("gia sư AI — request thật", () => {
       },
       errorRepeatCount: 0,
       maxHintLevel: 2,
-      referenceMaterials: [],
     });
     console.log("location:", fb.errorLocation);
     console.log("explanation:", JSON.stringify(fb.explanation));
@@ -112,7 +109,6 @@ describe.skipIf(!hasKey)("gia sư AI — request thật", () => {
         verification,
         errorRepeatCount: 0,
         maxHintLevel: 2,
-        referenceMaterials: [],
       }),
       verification,
     );

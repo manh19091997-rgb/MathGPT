@@ -65,7 +65,8 @@ Lời giải mẫu đúng chuẩn của giáo viên (căn cứ chấm tiến tr�
 Hướng dẫn chấm của giáo viên: ${input.gradingGuide || "(chưa có)"}
 Sai lầm có sẵn: ${input.commonMistakes || "(không có)"}. "errors" = các sai lầm trong danh sách này mà học sinh THẬT SỰ mắc (chép nguyên văn), có thể rỗng. KHÔNG bịa lỗi ngoài danh sách.
 final_correct = học sinh tự đi tới kết luận đúng VÀ đúng vị trí từng biến (đúng giá trị nhưng đảo vị trí x, y chưa phải đúng).
-Học sinh có thể giải cách khác lời giải mẫu: cách khác mà đúng và đầy đủ → điểm tối đa; chỉ trừ khi thiếu sót, tính sai hoặc lập luận sai.
+Học sinh có thể giải cách khác lời giải mẫu (đặt ẩn khác đại lượng, lập phương trình theo đại lượng khác như phần vượt mức, khối lượng chất tan, quãng đường; khử ẩn bằng cộng, trừ hay thế): cách khác mà đúng và đầy đủ → điểm tối đa; chỉ trừ khi thiếu sót, tính sai hoặc lập luận sai.
+TRƯỚC KHI bắt lỗi một dòng khác lời giải mẫu, tự kiểm dòng đó: thay giá trị đúng (suy từ Đáp án, quy về đúng đại lượng ẩn của học sinh) vào phương trình/đẳng thức của dòng đó; hai vế bằng nhau → dòng ĐÚNG, không được trừ điểm hay gán error_kind cho dòng đó.
 Có chỗ SAI ở đâu thì chấm đến đúng chỗ đó: phần sau xây trên kết quả sai không được tính đúng (không cho điểm phần xây trên kết quả sai); chuỗi sai làm đáp án cuối sai thì final_correct = false.
 "error_kind" = loại của chỗ sai ĐẦU TIÊN trong bài: CONCEPT_ERROR (sai kiến thức), FORMULA_ERROR (sai công thức), METHOD_ERROR (sai phương pháp), ALGEBRA_ERROR (sai biến đổi đại số), CALCULATION_ERROR (tính sai số), CONDITION_ERROR (sai/thiếu điều kiện), PRESENTATION_ERROR (sai trình bày), INCOMPLETE (mọi dòng đã viết đều đúng nhưng thiếu HẲN một bước then chốt hoặc thiếu kết luận; gộp phép tính đơn giản, chuyển vế hiển nhiên, không giải thích bằng chữ thì KHÔNG tính là thiếu). Bài đúng và đầy đủ → null.
 "error_location" = chép nguyên văn dòng sai đó trong bài làm; error_kind là null hoặc INCOMPLETE → null.

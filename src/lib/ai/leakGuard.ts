@@ -16,19 +16,30 @@ const EXPR_PATTERN =
 const FRAC_PATTERN =
   /\\(?:d|t)?frac\{(-?\d+(?:\.\d+)?)\}\{(-?\d+(?:\.\d+)?)\}/g;
 
-const PLACEHOLDER = "em hãy tự kiểm tra lại phép tính đó";
-const CUT = "…";
+const SENTENCE_BREAK = /(?<=[.!?…])\s+/;
 
-const FRAME_PATTERN =
-  /(?:giá trị|đáp số|kết quả)[^.,;\n]{0,25}?(?:phải là|đúng là|chuẩn là)\s*…/gi;
+const LEAK_FALLBACK_COMMENT =
+  "Bài làm của em còn chỗ chưa đúng — em xem lại từng bước nhé.";
 
-export function stripAnswerLeak(
+const REWRITABLE_FIELDS = [
+  "comment",
+  "explanation",
+  "guidingQuestion",
+  "nextHint",
+] as const;
+
+interface AnswerSecrets {
+  expectedAnswer: string;
+  studentLines: string;
+}
+
+function leakFinder(
   feedback: TutorFeedback,
   allowed: string,
-  secrets?: { expectedAnswer: string; studentLines: string },
-): TutorFeedback {
-  const norm = (value: string) => value.replace(/\s+/g, "").toLowerCase();
-  const allow = norm(allowed);
+  secrets?: AnswerSecrets,
+): (text: string) => string[] {
+  const compact = (value: string) => value.replace(/\s+/g, "").toLowerCase();
+  const allow = compact(allowed);
   const secretNums = secrets
     ? [...new Set(numsIn(secrets.expectedAnswer))].filter(
         (n) => !hasNum(secrets.studentLines, n),
@@ -39,53 +50,89 @@ export function stripAnswerLeak(
         (n) => !hasSignedNum(secrets.studentLines, n),
       )
     : [];
+  const escape = (n: string) => n.replace(/\./g, "\\.");
+  const restatesCorrectWork = (expression: string) =>
+    feedback.stepStatus === "CORRECT" &&
+    secrets !== undefined &&
+    numsIn(expression).every((n) => hasNum(secrets.studentLines, n));
 
-  const cleanStr = (text: string): string => {
-    let out = text.replace(EXPR_PATTERN, (match) =>
-      allow.includes(norm(match)) ? match : PLACEHOLDER,
-    );
-    for (const n of signedSecrets) {
-      out = out.replace(
-        new RegExp(
-          `(?<![\\d.])${n.replace(/\./g, "\\.")}(?!\\d|\\.(?=\\d))`,
-          "g",
-        ),
-        CUT,
-      );
-    }
-    if (secretNums.length > 0) {
-      out = out.replace(FRAC_PATTERN, (match, a: string, b: string) =>
-        secretNums.includes(String(+(Number(a) / Number(b)).toFixed(4)))
-          ? CUT
-          : match,
-      );
-      for (const n of secretNums) {
-        out = out.replace(
-          new RegExp(`(?<!\\d)${n.replace(/\./g, "\\.")}(?!\\d)`, "g"),
-          CUT,
-        );
+  return (text) => {
+    const found: string[] = [];
+    for (const [match] of text.matchAll(EXPR_PATTERN)) {
+      if (!allow.includes(compact(match)) && !restatesCorrectWork(match)) {
+        found.push(match);
       }
     }
-    out = out.replace(FRAME_PATTERN, PLACEHOLDER);
-    return out;
-  };
-  const clean = (text: string | null): string | null =>
-    text === null ? null : cleanStr(text);
-
-  return {
-    ...feedback,
-    comment: cleanStr(feedback.comment),
-    explanation: clean(feedback.explanation),
-    guidingQuestion: clean(feedback.guidingQuestion),
-    errorLocation: clean(feedback.errorLocation),
-    nextHint: clean(feedback.nextHint),
+    for (const n of signedSecrets) {
+      if (new RegExp(`(?<![\\d.])${escape(n)}(?!\\d|\\.(?=\\d))`).test(text)) {
+        found.push(n);
+      }
+    }
+    if (secretNums.length > 0) {
+      for (const [match, a, b] of text.matchAll(FRAC_PATTERN)) {
+        if (secretNums.includes(String(+(Number(a) / Number(b)).toFixed(4)))) {
+          found.push(match);
+        }
+      }
+      for (const n of secretNums) {
+        if (new RegExp(`(?<!\\d)${escape(n)}(?!\\d)`).test(text)) found.push(n);
+      }
+    }
+    return found;
   };
 }
 
-const SENTENCE_BREAK = /(?<=[.!?…])\s+/;
+function keepSentences(
+  text: string,
+  isBad: (sentence: string) => boolean,
+): string | null {
+  const lines = text
+    .split("\n")
+    .map((line) =>
+      line
+        .split(SENTENCE_BREAK)
+        .filter((sentence) => !isBad(sentence))
+        .join(" ")
+        .trim(),
+    )
+    .filter(Boolean);
+  return lines.length ? lines.join("\n") : null;
+}
 
-const LEAK_FALLBACK_COMMENT =
-  "Bài làm của em còn chỗ chưa đúng — em xem lại từng bước nhé.";
+export function leakFragments(
+  feedback: TutorFeedback,
+  allowed: string,
+  secrets?: AnswerSecrets,
+): string[] {
+  const find = leakFinder(feedback, allowed, secrets);
+  return [
+    ...new Set(
+      REWRITABLE_FIELDS.flatMap((field) => {
+        const text = feedback[field];
+        return text ? find(text) : [];
+      }),
+    ),
+  ];
+}
+
+export function stripAnswerLeak(
+  feedback: TutorFeedback,
+  allowed: string,
+  secrets?: AnswerSecrets,
+): TutorFeedback {
+  const find = leakFinder(feedback, allowed, secrets);
+  const keep = (text: string | null): string | null =>
+    text === null ? null : keepSentences(text, (s) => find(s).length > 0);
+
+  return {
+    ...feedback,
+    comment: keep(feedback.comment) ?? LEAK_FALLBACK_COMMENT,
+    explanation: keep(feedback.explanation),
+    guidingQuestion: keep(feedback.guidingQuestion),
+    errorLocation: keep(feedback.errorLocation),
+    nextHint: keep(feedback.nextHint),
+  };
+}
 
 export function isLeaking(text: string, secret: SecretContext): boolean {
   return (
@@ -99,17 +146,7 @@ export function dropLeakingText(
   text: string,
   secret: SecretContext,
 ): string | null {
-  const lines = text
-    .split("\n")
-    .map((line) =>
-      line
-        .split(SENTENCE_BREAK)
-        .filter((sentence) => !isLeaking(sentence, secret))
-        .join(" ")
-        .trim(),
-    )
-    .filter(Boolean);
-  return lines.length ? lines.join("\n") : null;
+  return keepSentences(text, (sentence) => isLeaking(sentence, secret));
 }
 
 export function dropLeakingSentences(
