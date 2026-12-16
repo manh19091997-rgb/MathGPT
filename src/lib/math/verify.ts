@@ -8,8 +8,10 @@ import {
   parseLinear,
   parseLinearEquation,
   rAdd,
+  rDiv,
   rEqual,
   rMul,
+  rSub,
   rToString,
   solveLinearEquation,
   solveLinearSystem,
@@ -55,6 +57,7 @@ export function verifySolution(input: {
   content: string;
   questionText?: string;
   previousContent?: string;
+  earlierLines?: string[];
   isFinalLine?: boolean;
 }): VerificationOutcome {
   const step = withoutStepLabel(input.content);
@@ -77,6 +80,7 @@ export function verifySolution(input: {
         content: line,
         questionText: input.questionText,
         previousContent: previous,
+        earlierLines: [...(input.earlierLines ?? []), ...lines.slice(0, index)],
         isFinalLine: index === lines.length - 1,
       });
       results.push(result);
@@ -213,6 +217,22 @@ export function verifySolution(input: {
         const reference = referenceText
           ? parseEquationLin(referenceText)
           : null;
+        const substituted = reference
+          ? substitutionMatches(current, reference, [
+              ...(input.earlierLines ?? []),
+              ...findEquations(input.questionText ?? ""),
+            ])
+          : null;
+        if (substituted !== null) {
+          return {
+            method: "substitution",
+            status: substituted ? "verified" : "unverified",
+            definiteError: !substituted,
+            detail: substituted
+              ? `Thế ẩn từ dòng trên vào ${referenceLabel} — phép thế đúng.`
+              : `Thế ẩn vào ${referenceLabel} nhưng kết quả KHÔNG khớp — em kiểm tra lại phép thế và khai triển.`,
+          };
+        }
         const mayBeAnotherSystemEquation =
           reference !== null &&
           isStandardForm(referenceText ?? "") &&
@@ -220,9 +240,12 @@ export function verifySolution(input: {
           (variableCount(current) >= 2 ||
             variableCount(reference) >= 2 ||
             !sameVariables(current, reference));
+        const eliminatedVariable =
+          reference !== null && !sameVariables(current, reference);
         if (
           findEquations(input.questionText ?? "").length >= 2 ||
-          mayBeAnotherSystemEquation
+          mayBeAnotherSystemEquation ||
+          eliminatedVariable
         ) {
           return {
             method: "linear_equation",
@@ -354,6 +377,46 @@ function isStandardForm(text: string): boolean {
   if (!match || !asRational(match[2])) return false;
   const letters = match[1].match(/[a-zA-Z]/g) ?? [];
   return letters.length > 0 && new Set(letters).size === letters.length;
+}
+
+function eliminateWith(reference: Lin, source: Lin, name: string): Lin | null {
+  const sourceCoefficient = source.c[name];
+  const referenceCoefficient = reference.c[name];
+  if (!sourceCoefficient || sourceCoefficient.n === 0 || !referenceCoefficient) {
+    return null;
+  }
+  const factor = rDiv(referenceCoefficient, sourceCoefficient);
+  const names = new Set([...Object.keys(reference.c), ...Object.keys(source.c)]);
+  const c: Record<string, Rational> = {};
+  for (const n of names) {
+    const value = rSub(
+      reference.c[n] ?? makeRational(0),
+      rMul(factor, source.c[n] ?? makeRational(0)),
+    );
+    if (value.n !== 0) c[n] = value;
+  }
+  return { c, k: rSub(reference.k, rMul(factor, source.k)) };
+}
+
+function substitutionMatches(
+  current: Lin,
+  reference: Lin,
+  sourceTexts: string[],
+): boolean | null {
+  const currentNames = new Set(variablesOf(current));
+  const eliminated = variablesOf(reference).filter((n) => !currentNames.has(n));
+  if (eliminated.length !== 1) return null;
+  const comparable = sourceTexts
+    .map((text) => parseEquationLin(withoutStepLabel(text)))
+    .map((source) =>
+      source ? eliminateWith(reference, source, eliminated[0]) : null,
+    )
+    .filter(
+      (lin): lin is Lin =>
+        lin !== null && variablesOf(lin).length > 0 && sameVariables(lin, current),
+    );
+  if (comparable.length === 0) return null;
+  return comparable.some((lin) => linEquationsEquivalent(current, lin));
 }
 
 function variablesOf(eq: Lin): string[] {
@@ -671,6 +734,7 @@ function verifyLineAsWritten(input: {
   content: string;
   questionText?: string;
   previousContent?: string;
+  earlierLines?: string[];
   isFinalLine?: boolean;
 }): VerificationOutcome {
   const content = withoutStepLabel(input.content);
@@ -692,6 +756,7 @@ export function verifyAnswerLine(input: {
   content: string;
   questionText?: string;
   previousContent?: string;
+  earlierLines?: string[];
   isFinalLine?: boolean;
 }): VerificationOutcome {
   const outcome = verifyLineAsWritten(input);
@@ -710,6 +775,7 @@ export function firstWrongLine(
       content: lines[i],
       questionText,
       previousContent: i > 0 ? lines[i - 1] : undefined,
+      earlierLines: lines.slice(0, i),
       isFinalLine: i === lines.length - 1,
     });
     if (outcome.definiteError) return { line: lines[i], outcome };
@@ -727,6 +793,7 @@ export function verificationNotes(
       content: line,
       questionText,
       previousContent: i > 0 ? lines[i - 1] : undefined,
+      earlierLines: lines.slice(0, i),
       isFinalLine: i === lines.length - 1,
     });
     if (o.status === "verified") out.push(`Dòng ${i + 1}: ĐÚNG — ${o.detail}`);

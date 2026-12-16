@@ -49,3 +49,4 @@ ref/
 .tmp-*
 AGENTS.md
 .codegraph/
+.eval-results/

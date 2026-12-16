@@ -108,16 +108,6 @@ const hintsSchema = z.object({
   4: z.string().trim().max(4000).optional(),
 });
 
-export const referenceMaterialSchema = z.object({
-  filename: z.string().trim().min(1).max(200),
-  text: z.string().max(20000),
-});
-
-const referenceMaterialsSchema = z
-  .array(referenceMaterialSchema)
-  .max(10, "Tối đa 10 tài liệu tham khảo")
-  .optional();
-
 export const questionDraftSchema = z.object({
   content: z
     .string()
@@ -171,7 +161,6 @@ export const createAssignmentSchema = z.object({
   maxAttempts: z.number().int().min(1).max(20),
   allowEditAfterFeedback: z.boolean(),
   answerOpenAt: z.string().datetime({ offset: true }).nullable().optional(),
-  referenceMaterials: referenceMaterialsSchema,
   problem: questionDraftSchema,
 });
 
@@ -205,7 +194,6 @@ export const editAssignmentSchema = z.object({
   maxAttempts: z.number().int().min(1).max(20),
   allowEditAfterFeedback: z.boolean(),
   answerOpenAt: z.string().datetime({ offset: true }).nullable().optional(),
-  referenceMaterials: referenceMaterialsSchema,
   problem: questionDraftSchema,
 });
 

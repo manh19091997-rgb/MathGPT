@@ -8,6 +8,7 @@ export interface TutorProblem {
   expectedAnswer: string;
   referenceSolution: string;
   commonMistakes: string;
+  gradingGuide?: string;
 }
 
 export interface TutorEvalCase {

@@ -114,7 +114,6 @@ export interface CreateAssignmentInput {
   maxAttempts: number;
   allowEditAfterFeedback: boolean;
   answerOpenAt?: string | null;
-  referenceMaterials?: Array<{ filename: string; text: string }>;
   problem: ProblemInput;
 }
 
@@ -159,7 +158,6 @@ export async function createAssignmentForTeacher(
       max_attempts: input.maxAttempts,
       allow_edit_after_feedback: input.allowEditAfterFeedback,
       answer_open_at: input.answerOpenAt ?? null,
-      reference_materials: input.referenceMaterials ?? [],
       ...problemColumns(input.problem),
     })
     .select("*")
@@ -244,7 +242,6 @@ export interface EditAssignmentInput {
   maxAttempts: number;
   allowEditAfterFeedback: boolean;
   answerOpenAt?: string | null;
-  referenceMaterials?: Array<{ filename: string; text: string }>;
   problem: ProblemInput;
 }
 
@@ -290,7 +287,6 @@ export async function updateAssignmentContentForTeacher(
       max_attempts: input.maxAttempts,
       allow_edit_after_feedback: input.allowEditAfterFeedback,
       answer_open_at: input.answerOpenAt ?? null,
-      reference_materials: input.referenceMaterials ?? [],
       ...problemColumns(input.problem),
       updated_at: new Date().toISOString(),
     })

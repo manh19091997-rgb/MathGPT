@@ -51,7 +51,6 @@ function makeContext(overrides: Partial<TutorContext> = {}): TutorContext {
     assignmentOpen: true,
     submissionId: "sub-1",
     answer: "",
-    referenceMaterials: [],
     ...overrides,
   };
 }

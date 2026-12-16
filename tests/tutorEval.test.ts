@@ -13,8 +13,14 @@ import {
   TUTOR_EVAL_CASES,
   type TutorEvalCase,
 } from "./eval/tutorCases";
+import { trackOpenAIUsage } from "./eval/usage";
+import { SCENARIO_TUTOR_CASES } from "./eval/scenarios";
 
 vi.mock("next/server", () => ({ after: () => {} }));
+vi.mock("@/lib/ai/openaiParams", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/openaiParams")>()),
+  DEFAULT_OPENAI_MODEL: process.env.EVAL_MODEL || "gpt-5.6-luna",
+}));
 vi.mock("@/lib/db/tutor", () => ({
   countWrongFeedbacks: vi.fn(async () => 0),
   getSubmissionId: vi.fn(async () => "sub-eval"),
@@ -34,6 +40,8 @@ try {
   }
 } catch {}
 
+const usage = trackOpenAIUsage();
+
 const enabled =
   process.env.RUN_AI_EVAL === "1" && Boolean(process.env.OPENAI_API_KEY);
 const RUNS = Number(process.env.EVAL_RUNS ?? 1);
@@ -52,7 +60,7 @@ function contextFor(c: TutorEvalCase): TutorContext {
     problemContent: c.problem.content,
     expectedAnswer: c.problem.expectedAnswer,
     referenceSolution: c.problem.referenceSolution,
-    gradingGuide: "",
+    gradingGuide: c.problem.gradingGuide ?? "",
     commonMistakes: c.problem.commonMistakes,
     hints: {},
     aiEnabled: true,
@@ -64,7 +72,6 @@ function contextFor(c: TutorEvalCase): TutorContext {
     assignmentOpen: true,
     submissionId: "sub-eval",
     answer: c.lines.join("\n"),
-    referenceMaterials: [],
   };
 }
 
@@ -158,6 +165,8 @@ describe.skipIf(!enabled)("eval gia sư AI (RUN_AI_EVAL=1)", () => {
     const pool =
       process.env.EVAL_ONLY === "topics"
         ? [...TOPIC_EVAL_CASES, ...MORE_TOPIC_EVAL_CASES]
+        : process.env.EVAL_ONLY === "scenarios"
+        ? SCENARIO_TUTOR_CASES
         : [
             ...TUTOR_EVAL_CASES,
             ...TOPIC_EVAL_CASES,
@@ -173,7 +182,8 @@ describe.skipIf(!enabled)("eval gia sư AI (RUN_AI_EVAL=1)", () => {
       latencies[
         Math.min(latencies.length - 1, Math.floor(q * latencies.length))
       ];
-    const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+    const model =
+      process.env.EVAL_MODEL || "gpt-5.6-luna";
 
     const summary = {
       model,
@@ -185,6 +195,7 @@ describe.skipIf(!enabled)("eval gia sư AI (RUN_AI_EVAL=1)", () => {
       leakRate: rate(results.map((r) => r.leak)),
       p50ms: pick(0.5),
       p95ms: pick(0.95),
+      usage,
     };
     const failures = results.filter(
       (r) =>
