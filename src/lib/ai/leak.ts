@@ -139,6 +139,14 @@ export function leaks(reply: string, s: SecretContext): boolean {
 
 const calcForm = (s: string): string =>
   s
+    .replace(
+      /(?<![\p{L}])chia\s+(\d+(?:[.,]\d+)?)\s+cho\s+(?=\d)/giu,
+      "$1 / ",
+    )
+    .replace(/(?<=\d)\s*chia(?:\s+cho)?\s+(?=\d)/giu, " / ")
+    .replace(/(?<=\d)\s*nhân(?:\s+với)?\s+(?=\d)/giu, " * ")
+    .replace(/(?<=\d)\s*cộng(?:\s+với)?\s+(?=\d)/giu, " + ")
+    .replace(/(?<=\d)\s*trừ(?:\s+đi)?\s+(?=\d)/giu, " - ")
     .replace(/\\(times|cdot)/g, "*")
     .replace(/\\div/g, "/")
     .replace(/[−–]/g, "-")
@@ -148,6 +156,15 @@ const calcForm = (s: string): string =>
         : c,
     )
     .replace(/÷/g, "/");
+
+function isSecretValue(value: number, secrets: Set<string>): boolean {
+  return [...secrets].some((n) => {
+    const decimals = n.split(".")[1]?.length ?? 0;
+    return decimals > 0
+      ? value.toFixed(decimals) === n
+      : String(+value.toFixed(4)) === n;
+  });
+}
 
 export function leaksCalc(reply: string, s: SecretContext): boolean {
   const known = new Set(numsIn(s.studentWork.join("\n")));
@@ -178,7 +195,7 @@ export function leaksCalc(reply: string, s: SecretContext): boolean {
             : b === 0
               ? NaN
               : a / b;
-    if (!(Number.isFinite(r) && secret.has(String(+Math.abs(r).toFixed(4))))) {
+    if (!(Number.isFinite(r) && isSecretValue(Math.abs(r), secret))) {
       continue;
     }
     const after = t.slice((m.index ?? 0) + m[0].length);

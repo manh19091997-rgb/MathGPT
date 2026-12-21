@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CurrentStudent } from "@/lib/auth/studentSession";
 import { analyzeStudentAnswer } from "@/lib/tutor/analyze";
 import {
-  countWrongFeedbacks,
+  countUnfinishedAttempts,
   getSubmissionId,
   getTutorContext,
   saveTutorFeedback,
@@ -12,7 +12,7 @@ import {
 import { saveProgressForStudent } from "@/lib/db/submissions";
 
 vi.mock("@/lib/db/tutor", () => ({
-  countWrongFeedbacks: vi.fn(),
+  countUnfinishedAttempts: vi.fn(),
   getSubmissionId: vi.fn(),
   getTutorContext: vi.fn(),
   saveTutorFeedback: vi.fn(),
@@ -56,10 +56,15 @@ function makeContext(overrides: Partial<TutorContext> = {}): TutorContext {
 }
 
 describe("thứ tự và luồng của analyzeStudentAnswer", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.OPENAI_API_KEY;
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     delete process.env.OPENAI_API_KEY;
-    vi.mocked(countWrongFeedbacks).mockResolvedValue(0);
+    vi.mocked(countUnfinishedAttempts).mockResolvedValue(0);
     vi.mocked(saveTutorFeedback).mockResolvedValue(undefined);
     vi.mocked(getSubmissionId).mockResolvedValue("sub-new");
     vi.mocked(saveProgressForStudent).mockResolvedValue("ok");
@@ -144,14 +149,14 @@ describe("thứ tự và luồng của analyzeStudentAnswer", () => {
 
   it("countWrong lỗi → vẫn lưu được bài làm và trả feedback", async () => {
     vi.mocked(getTutorContext).mockResolvedValue(makeContext());
-    vi.mocked(countWrongFeedbacks).mockRejectedValue(new Error("db down"));
+    vi.mocked(countUnfinishedAttempts).mockRejectedValue(new Error("db down"));
 
     const result = await analyzeStudentAnswer(student, {
       assignmentId: "a1",
       answer: "3x = 15\nx = 7",
     });
 
-    expect(countWrongFeedbacks).toHaveBeenCalled();
+    expect(countUnfinishedAttempts).toHaveBeenCalled();
     expect(result.ok).toBe(true);
     expect(saveTutorFeedback).toHaveBeenCalledWith(
       expect.objectContaining({ submissionId: "sub-1" }),
@@ -169,6 +174,27 @@ describe("thứ tự và luồng của analyzeStudentAnswer", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(countWrongFeedbacks).not.toHaveBeenCalled();
+    expect(countUnfinishedAttempts).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [0, "1"],
+    [1, "2"],
+    [5, "3"],
+  ])("sai %i lần trước → trần cấp gợi ý %s", async (wrongCount, level) => {
+    process.env.OPENAI_API_KEY = "test";
+    const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.mocked(getTutorContext).mockResolvedValue(makeContext());
+    vi.mocked(countUnfinishedAttempts).mockResolvedValue(wrongCount);
+
+    await analyzeStudentAnswer(student, { assignmentId: "a1", answer: "x = 7" });
+
+    const prompt: string = JSON.parse(fetchMock.mock.calls[0][1].body)
+      .messages[1].content;
+    expect(prompt).toMatch(
+      new RegExp(`TỐI ĐA: [^\\n]*${level}`),
+    );
+    expect(prompt).toContain("Em CHỈ ghi đáp số");
   });
 });

@@ -13,10 +13,11 @@ import {
 import {
   applyAnswerOnlyFeedback,
   applyMissingConclusion,
+  isAnswerOnlyWork,
 } from "@/lib/ai/feedback";
 import type { CurrentStudent } from "@/lib/auth/studentSession";
 import {
-  countWrongFeedbacks,
+  countUnfinishedAttempts,
   getSubmissionId,
   getTutorContext,
   saveTutorFeedback,
@@ -24,7 +25,14 @@ import {
 import { saveProgressForStudent } from "@/lib/db/submissions";
 import { dropLeakingSentences, stripAnswerLeak } from "@/lib/ai/leakGuard";
 import { analyzeAnswerText } from "@/lib/math/verify";
+import {
+  applyExpectedAnswer,
+  askForUnknownMeaning,
+} from "@/lib/tutor/expectedVerdict";
 import { lineFacts } from "@/lib/tutor/facts";
+
+const ANSWER_ONLY_NOTE =
+  "Em CHỈ ghi đáp số, CHƯA đặt ẩn, chưa lập phương trình, chưa viết bước nào — KHÔNG khen các việc đó, bỏ mục PHẦN ĐÚNG.";
 
 export interface AnalyzeResult {
   feedback: TutorFeedback;
@@ -50,10 +58,11 @@ export async function analyzeStudentAnswer(
     return { ok: false, reason: "assignment_unavailable" };
   }
 
-  const { lines, errorLine, verification } = analyzeAnswerText(
-    input.answer,
-    context.problemContent,
-  );
+  const { lines, errorLine, verification, notes, askUnknownMeaning } =
+    applyExpectedAnswer(
+      analyzeAnswerText(input.answer, context.problemContent),
+      context.expectedAnswer,
+    );
 
   const saveP = saveProgressForStudent(
     student,
@@ -68,12 +77,11 @@ export async function analyzeStudentAnswer(
         result === "ok" ? getSubmissionId(student, input.assignmentId) : null,
       );
 
-  const errorRepeatCount =
-    errorLine && context.submissionId
-      ? await countWrongFeedbacks(context.submissionId, errorLine).catch(
-          () => 0,
-        )
-      : 0;
+  const errorRepeatCount = context.submissionId
+    ? await countUnfinishedAttempts(context.submissionId, input.answer).catch(
+        () => 0,
+      )
+    : 0;
   timer?.mark("count");
 
   let feedback: TutorFeedback;
@@ -91,8 +99,12 @@ export async function analyzeStudentAnswer(
         errorLine,
         verification,
         errorRepeatCount,
-        maxHintLevel: Math.min(context.maxHintLevel, 3),
-        lineFacts: lineFacts(lines, context.problemContent),
+        maxHintLevel: Math.min(context.maxHintLevel, 3, errorRepeatCount + 1),
+        lineFacts: [
+          ...lineFacts(lines, context.problemContent),
+          ...notes,
+          ...(isAnswerOnlyWork(lines) ? [ANSWER_ONLY_NOTE] : []),
+        ],
       });
       aiUsed = true;
     } catch {
@@ -111,6 +123,7 @@ export async function analyzeStudentAnswer(
     lines,
     context.problemContent,
   );
+  if (askUnknownMeaning) feedback = askForUnknownMeaning(feedback);
   feedback = stripAnswerLeak(
     feedback,
     [context.problemContent, ...lines].join("\n"),

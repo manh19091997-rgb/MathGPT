@@ -98,20 +98,43 @@ export async function getSubmissionId(
   return submission?.id ?? null;
 }
 
-export async function countWrongFeedbacks(
+export function countUnfinishedSinceCorrect(
+  newestFirst: readonly { step_status: string; answer_snapshot: string | null }[],
+  currentAnswer: string,
+): number {
+  const lastCorrect = newestFirst.findIndex(
+    (row) => row.step_status === "CORRECT",
+  );
+  const seen = new Set<string | null>([currentAnswer]);
+  let count = 0;
+  for (const row of newestFirst.slice(
+    0,
+    lastCorrect < 0 ? newestFirst.length : lastCorrect,
+  )) {
+    const unfinished =
+      row.step_status === "INCORRECT" ||
+      row.step_status === "PARTIALLY_CORRECT";
+    if (!unfinished || seen.has(row.answer_snapshot)) continue;
+    if (row.answer_snapshot !== null) seen.add(row.answer_snapshot);
+    count += 1;
+  }
+  return count;
+}
+
+export async function countUnfinishedAttempts(
   submissionId: string,
-  errorLocation: string,
+  currentAnswer: string,
 ): Promise<number> {
   const service = createServiceClient();
 
-  const { count } = await service
+  const { data } = await service
     .from("tutor_feedback")
-    .select("*", { count: "exact", head: true })
+    .select("step_status, answer_snapshot")
     .eq("submission_id", submissionId)
-    .eq("error_location", errorLocation)
     .eq("kind", "step_analysis")
-    .eq("step_status", "INCORRECT");
-  return count ?? 0;
+    .order("created_at", { ascending: false })
+    .limit(20);
+  return countUnfinishedSinceCorrect(data ?? [], currentAnswer);
 }
 
 export async function saveTutorFeedback(input: {

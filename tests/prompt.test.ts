@@ -29,7 +29,7 @@ describe("Prompt gia sư — hồi quy rule ref", () => {
   });
 
   it("ladder gợi ý theo số lần sai (ref mục 3)", () => {
-    expect(SYSTEM_PROMPT).toContain("SỐ LẦN DÒNG NÀY ĐÃ BÁO SAI");
+    expect(SYSTEM_PROMPT).toContain("SỐ LẦN NỘP CHƯA HOÀN THÀNH TRƯỚC ĐÓ");
     expect(SYSTEM_PROMPT).toContain("KHÔNG lặp cùng một câu nhắc chung chung");
   });
 

@@ -28,6 +28,7 @@ export type VerificationMethod =
   | "substitution"
   | "system_substitution"
   | "expression"
+  | "expected_answer"
   | "none";
 
 export interface VerificationOutcome {
