@@ -71,7 +71,8 @@ export function buildFallbackFeedback(
         errorKind:
           verification.method === "equation_transformation"
             ? "ALGEBRA_ERROR"
-            : verification.method === "arithmetic"
+            : verification.method === "arithmetic" ||
+                verification.method === "expected_answer"
               ? "CALCULATION_ERROR"
               : "METHOD_ERROR",
         explanation: verification.detail,
@@ -117,6 +118,24 @@ export function reconcileFeedback(
       ...feedback,
       stepStatus: "PARTIALLY_CORRECT",
       verificationStatus: "verified",
+    };
+  }
+
+  if (definiteError && verification.method === "expected_answer") {
+    return {
+      ...feedback,
+      stepStatus: "INCORRECT",
+      errorKind:
+        !feedback.errorKind || feedback.errorKind === "INCOMPLETE"
+          ? "CALCULATION_ERROR"
+          : feedback.errorKind,
+      ...(feedback.stepStatus === "INCORRECT"
+        ? {}
+        : {
+            comment: "Đáp số của em chưa đúng — em xem lại nhé.",
+            explanation: detail,
+          }),
+      verificationStatus: verification.status,
     };
   }
 

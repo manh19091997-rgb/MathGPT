@@ -49,3 +49,34 @@ describe("dropLeakingSentences — cắt câu nêu phép tính/đáp số đúng
     expect(dropLeakingSentences(input, secret).explanation).toBe(input.explanation);
   });
 });
+
+describe("dropLeakingSentences — phép tính viết bằng chữ", () => {
+  const rounded = {
+    expectedAnswer: "x = 0,33",
+    referenceSolution: "",
+    problem: "Một thanh gỗ dài 1 mét được cưa thành ba đoạn bằng nhau.",
+    studentWork: ["x = 0,5"],
+  };
+
+  it.each([
+    "Hãy tính 1 chia 3 rồi ghi thêm đơn vị.",
+    "Em lấy 1 chia cho 3 nhé.",
+    "Em thử chia 1 cho 3 xem.",
+    "Hãy tính 1 : 3 nhé.",
+  ])("cắt câu: %s", (nextHint) => {
+    const result = dropLeakingSentences(
+      makeFeedback({ stepStatus: "INCORRECT", nextHint }),
+      rounded,
+    );
+    expect(result.nextHint).toBeNull();
+  });
+
+  it("giữ câu không ra đáp án", () => {
+    const nextHint = "Một thanh chia thành 3 đoạn thì em làm phép tính gì?";
+    const result = dropLeakingSentences(
+      makeFeedback({ stepStatus: "INCORRECT", nextHint }),
+      rounded,
+    );
+    expect(result.nextHint).toBe(nextHint);
+  });
+});

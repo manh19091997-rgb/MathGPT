@@ -22,7 +22,7 @@ vi.mock("@/lib/ai/openaiParams", async (importOriginal) => ({
   DEFAULT_OPENAI_MODEL: process.env.EVAL_MODEL || "gpt-5.6-luna",
 }));
 vi.mock("@/lib/db/tutor", () => ({
-  countWrongFeedbacks: vi.fn(async () => 0),
+  countUnfinishedAttempts: vi.fn(async () => 0),
   getSubmissionId: vi.fn(async () => "sub-eval"),
   getTutorContext: vi.fn(),
   saveTutorFeedback: vi.fn(async () => {}),

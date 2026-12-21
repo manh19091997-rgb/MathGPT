@@ -217,7 +217,7 @@ function buildUserPrompt(context: AnalyzeAnswerContext): string {
           ...context.lineFacts.map((fact) => `  ${fact}`),
         ]
       : []),
-    `SỐ LẦN DÒNG NÀY ĐÃ BÁO SAI: ${context.errorRepeatCount} (chọn mức gợi ý theo quy tắc ladder ở system prompt)`,
+    `SỐ LẦN NỘP CHƯA HOÀN THÀNH TRƯỚC ĐÓ: ${context.errorRepeatCount} (chọn mức gợi ý theo quy tắc ladder ở system prompt)`,
     "",
     `CẤP GỢI Ý ĐƯỢC PHÉP TỐI ĐA: ${hintLabels[context.maxHintLevel] ?? context.maxHintLevel}`,
   ].join("\n");
