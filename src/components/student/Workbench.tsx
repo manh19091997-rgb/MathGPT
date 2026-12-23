@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import TutorPanel, {
-  type TutorFeedbackView,
+  type TutorEntry,
 } from "@/components/tutor/TutorPanel";
 import { confirmDialog } from "@/components/ui/ConfirmDialog";
 import EditorBoundary from "@/components/ui/EditorBoundary";
@@ -19,6 +19,10 @@ const MathRichEditor = dynamic(
   () => import("@/components/ui/MathRichEditor"),
   { ssr: false },
 );
+
+const AUTOSAVE_DELAY_MS = 2000;
+const SAVE_RETRY_DELAY_MS = 10_000;
+const SAVE_TIMEOUT_MS = 15_000;
 
 function initialAnswer(assignment: StudentAssignmentView): string {
   return assignment.answer;
@@ -97,9 +101,10 @@ function ProblemContent({
 
 export default function Workbench({ assignment, studentName }: WorkbenchProps) {
   const router = useRouter();
-  const readOnly =
+  const submitted =
     assignment.submissionStatus === "submitted" ||
     assignment.submissionStatus === "graded";
+  const readOnly = submitted || assignment.status === "closed";
 
   const [started, setStarted] = useState(
     () => assignment.submissionStatus !== "not_started",
@@ -111,11 +116,9 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<TutorFeedbackView | null>(
-    () => assignment.feedback ?? null,
-  );
-  const [aiUsed, setAiUsed] = useState(
-    () => assignment.feedback?.aiUsed ?? false,
+  const [alertSaveError, setAlertSaveError] = useState(false);
+  const [entries, setEntries] = useState<TutorEntry[]>(
+    () => assignment.tutorEntries,
   );
   const [feedbackStale, setFeedbackStale] = useState(false);
   if (statesOwner !== studentName) {
@@ -124,13 +127,36 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
     setStarted(assignment.submissionStatus !== "not_started");
     setTutorOpen(false);
     setProblemOpen(false);
-    setFeedback(assignment.feedback ?? null);
-    setAiUsed(assignment.feedback?.aiUsed ?? false);
+    setEntries(assignment.tutorEntries);
     setFeedbackStale(false);
     setMessage(null);
     setError(null);
+    setAlertSaveError(false);
   }
-  const [tutorLoading, setTutorLoading] = useState(false);
+  const [tutorPending, setTutorPending] = useState<string | null>(null);
+  const [savedAnswer, setSavedAnswer] = useState(() =>
+    initialAnswer(assignment).trim(),
+  );
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const [saveError, setSaveError] = useState<{
+    content: string;
+    message: string;
+    retryable: boolean;
+  } | null>(null);
+  const [tutorUnread, setTutorUnread] = useState(false);
+  const tutorOpenRef = useRef(tutorOpen);
+  const [submissionStatus, setSubmissionStatus] = useState(
+    assignment.submissionStatus,
+  );
+  const answerRef = useRef(answer);
+  const unsavedRef = useRef<string | null>(null);
+  const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const dirty = !readOnly && answer.trim() !== savedAnswer;
+  const latestFeedback = [...entries]
+    .reverse()
+    .find((entry) => entry.kind === "feedback");
+  const shownError = error ?? (alertSaveError ? saveError?.message : null);
+  const errorLine = feedbackStale ? null : latestFeedback?.feedback.errorLine;
   const [loading, setLoading] = useState<{
     label: string;
     description?: string;
@@ -160,96 +186,195 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
       setLoading(null);
     }
   };
+  const persistAnswer = (content: string): Promise<string | null> => {
+    const request = saveQueueRef.current.then(async () => {
+      const response = await fetch(
+        `/api/student/submissions/${assignment.id}/save`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ answer: content }),
+          keepalive: true,
+          signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+        },
+      ).catch(() => null);
+      if (!response?.ok) {
+        const data = await response?.json().catch(() => null);
+        const failure = String(
+          data?.error?.message ?? "Không lưu được, em thử lại nhé.",
+        );
+        setSaveError({
+          content,
+          message: failure,
+          retryable: !response || response.status >= 500,
+        });
+        return failure;
+      }
+      setSaveError(null);
+      setSavedAnswer(content);
+      setSavedAt(new Date());
+      setSubmissionStatus((current) =>
+        current === "not_started" ? "in_progress" : current,
+      );
+      return null;
+    });
+    saveQueueRef.current = request;
+    return request;
+  };
+
+  useEffect(() => {
+    answerRef.current = answer;
+    tutorOpenRef.current = tutorOpen;
+    unsavedRef.current = dirty ? answer.trim() : null;
+  });
+
+  useEffect(() => {
+    if (!dirty || busy) return;
+    const content = answer.trim();
+    const failedBefore = saveError?.content === content;
+    if (failedBefore && !saveError.retryable) return;
+    const timer = setTimeout(
+      () => void persistAnswer(content),
+      failedBefore ? SAVE_RETRY_DELAY_MS : AUTOSAVE_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answer, dirty, busy, saveError]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  useEffect(
+    () => () => {
+      if (unsavedRef.current !== null) void persistAnswer(unsavedRef.current);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   const [tutorError, setTutorError] = useState<string | null>(null);
-  const [hintResponse, setHintResponse] = useState<{
-    level: number;
-    content: string;
-  } | null>(null);
+
+  const updateAnswer = (content: string) => {
+    setAnswer(content);
+    setFeedbackStale(true);
+    setMessage(null);
+    setError(null);
+    setAlertSaveError(false);
+  };
+
+  const openTutor = () => {
+    setTutorOpen(true);
+    setTutorUnread(false);
+  };
+
+  const addEntry = (entry: TutorEntry) =>
+    setEntries((previous) => [
+      ...previous.filter(
+        (other) =>
+          entry.kind !== "hint" ||
+          other.kind !== "hint" ||
+          other.level !== entry.level,
+      ),
+      entry,
+    ]);
+
+  const askTutor = async (
+    pendingLabel: string,
+    path: "analyze" | "hint" | "chat",
+    body: object,
+    fallbackError: string,
+  ) => {
+    setTutorError(null);
+    setTutorPending(pendingLabel);
+    openTutor();
+    try {
+      if (dirty || submissionStatus === "not_started") {
+        const failure = await persistAnswer(answer.trim());
+        if (failure && path === "analyze") {
+          setTutorError(failure);
+          return null;
+        }
+      }
+      const response = await fetch(
+        `/api/student/tutor/${assignment.id}/${path}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        setTutorError(data?.error?.message ?? fallbackError);
+        return null;
+      }
+      return data;
+    } catch {
+      setTutorError(fallbackError);
+      return null;
+    } finally {
+      setTutorPending(null);
+      setTutorUnread(!tutorOpenRef.current);
+    }
+  };
 
   const analyzeAnswer = async () => {
-    setTutorError(null);
-    setHintResponse(null);
-
+    setError(null);
     const content = answer.trim();
     if (!content) {
-      setTutorError("Em cần nhập nội dung trước khi gửi nhé.");
-      setTutorOpen(true);
+      setError("Em cần nhập nội dung trước khi gửi nhé.");
       return;
     }
-
-    setTutorLoading(true);
-    setTutorOpen(true);
-    await run(
-      "AI đang đọc bài làm của em…",
-      "Đang phân tích bài làm",
-      async () => {
-        try {
-          const response = await fetch(
-            `/api/student/tutor/${assignment.id}/analyze`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ answer: content }),
-            },
-          );
-          const data = await response.json().catch(() => null);
-          if (!response.ok) {
-            setTutorError(data?.error?.message ?? "Gia sư đang bận, em thử lại nhé.");
-            return;
-          }
-          setFeedback(data.feedback);
-          setAiUsed(Boolean(data.aiUsed));
-          setFeedbackStale(false);
-        } finally {
-          setTutorLoading(false);
-        }
-      },
+    const data = await askTutor(
+      "Gia sư đang đọc bài làm của em…",
+      "analyze",
+      { answer: content },
+      "Gia sư đang bận, em thử lại nhé.",
     );
+    if (!data) return;
+    addEntry({
+      kind: "feedback",
+      feedback: data.feedback,
+      aiUsed: Boolean(data.aiUsed),
+    });
+    setFeedbackStale(answerRef.current.trim() !== content);
   };
 
   const requestHint = async (level: number) => {
-    setTutorError(null);
-    setTutorLoading(true);
-    setTutorOpen(true);
-    await run("Đang tìm gợi ý…", `Gợi ý cấp ${level}`, async () => {
-      try {
-        const response = await fetch(
-          `/api/student/tutor/${assignment.id}/hint`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ level }),
-          },
-        );
-        const data = await response.json().catch(() => null);
-        if (!response.ok) {
-          setTutorError(data?.error?.message ?? "Không lấy được gợi ý, em thử lại nhé.");
-          return;
-        }
-        setHintResponse(data.hint);
-      } finally {
-        setTutorLoading(false);
-      }
+    const data = await askTutor(
+      "Đang tìm gợi ý…",
+      "hint",
+      { level },
+      "Không lấy được gợi ý, em thử lại nhé.",
+    );
+    if (!data) return;
+    addEntry({
+      kind: "hint",
+      level: data.hint.level,
+      content: data.hint.content,
     });
   };
 
-  const chatWithAI = async (
-    message: string,
-    history: Array<{ role: "student" | "tutor"; content: string }>,
-  ): Promise<string> => {
-    const response = await fetch(`/api/student/tutor/${assignment.id}/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message,
-        history: history.slice(-12),
-      }),
-    });
-    const data = await response.json().catch(() => null);
-    if (!response.ok) {
-      throw new Error(data?.error?.message ?? "Không gửi được câu hỏi.");
-    }
-    return String(data.answer ?? "");
+  const chatWithAI = async (message: string) => {
+    const history = entries
+      .flatMap((entry) =>
+        entry.kind === "student" || entry.kind === "tutor"
+          ? [{ role: entry.kind, content: entry.content }]
+          : [],
+      )
+      .slice(-12);
+    addEntry({ kind: "student", content: message });
+    const data = await askTutor(
+      "Thầy/cô đang suy nghĩ…",
+      "chat",
+      { message, history },
+      "Thầy/cô đang bận, em thử lại sau nhé.",
+    );
+    if (data) addEntry({ kind: "tutor", content: String(data.answer ?? "") });
   };
 
   const saveProgress = async () => {
@@ -258,20 +383,9 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
     setBusy(true);
     await run("Đang lưu tiến độ…", undefined, async () => {
       try {
-        const response = await fetch(
-          `/api/student/submissions/${assignment.id}/save`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ answer: answer.trim() }),
-          },
-        );
-        const data = await response.json().catch(() => null);
-        if (!response.ok) {
-          setError(data?.error?.message ?? "Không lưu được, em thử lại nhé.");
-          return;
-        }
-        setMessage("Đã lưu tiến độ!");
+        const failure = await persistAnswer(answer.trim());
+        setAlertSaveError(failure !== null);
+        if (!failure) setMessage("Đã lưu tiến độ!");
       } finally {
         setBusy(false);
       }
@@ -293,19 +407,9 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
     setBusy(true);
     await run("Đang nộp bài…", "Lưu lần cuối rồi nộp", async () => {
       try {
-        const saveResponse = await fetch(
-          `/api/student/submissions/${assignment.id}/save`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ answer: answer.trim() }),
-          },
-        );
-        if (!saveResponse.ok) {
-          const data = await saveResponse.json().catch(() => null);
-          setError(data?.error?.message ?? "Không nộp được bài, em thử lại nhé.");
-          return;
-        }
+        const failure = await persistAnswer(answer.trim());
+        setAlertSaveError(failure !== null);
+        if (failure) return;
 
         const response = await fetch(
           `/api/student/submissions/${assignment.id}/submit`,
@@ -318,6 +422,8 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
         }
         setMessage("Em đã nộp bài thành công!");
         router.refresh();
+      } catch {
+        setError("Không nộp được bài, em thử lại nhé.");
       } finally {
         setBusy(false);
       }
@@ -412,18 +518,36 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
 
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
               <span className="rounded-full bg-blue-50 px-2.5 py-1 font-medium text-blue-700">
-                {STATUS_LABELS[assignment.submissionStatus]}
+                {STATUS_LABELS[readOnly ? assignment.submissionStatus : submissionStatus]}
               </span>
               <span className="text-blue-500">Học sinh: {studentName}</span>
+              {!readOnly ? (
+                <span
+                  role="status"
+                  className={saveError ? "text-red-600" : "text-blue-500"}
+                >
+                  {saveError
+                    ? saveError.retryable
+                      ? "Chưa lưu được, đang tự thử lại…"
+                      : saveError.message
+                    : dirty
+                      ? "Chưa lưu…"
+                      : savedAt
+                        ? `Đã lưu lúc ${savedAt.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`
+                        : "Bài tự lưu khi em ngừng gõ."}
+                </span>
+              ) : null}
             </div>
 
             {readOnly ? (
               <div className="mt-3 rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3 text-sm text-blue-800">
-                {assignment.submittedAt
-                  ? `Em đã nộp bài lúc ${new Date(
-                      assignment.submittedAt,
-                    ).toLocaleString("vi-VN")}.`
-                  : "Em đã nộp bài."}{" "}
+                {!submitted
+                  ? "Bài tập này đã đóng, em không thể làm tiếp hay nộp bài nữa."
+                  : assignment.submittedAt
+                    ? `Em đã nộp bài lúc ${new Date(
+                        assignment.submittedAt,
+                      ).toLocaleString("vi-VN")}.`
+                    : "Em đã nộp bài."}{" "}
                 Em có thể xem lại đề, bài làm và nhận xét bên dưới.
               </div>
             ) : null}
@@ -433,38 +557,32 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
                 fallback={
                   <FormulaTextarea
                     value={answer}
-                    onChange={(content) => {
-                      setAnswer(content);
-                      setFeedbackStale(true);
-                    }}
+                    onChange={updateAnswer}
                     placeholder="Nhập lời giải của em vào đây"
                     rows={6}
                     readOnly={readOnly}
-                    errorLine={feedbackStale ? null : feedback?.errorLine}
+                    errorLine={errorLine}
                   />
                 }
               >
                 <MathRichEditor
                   value={answer}
-                  onChange={(content) => {
-                    setAnswer(content);
-                    setFeedbackStale(true);
-                  }}
+                  onChange={updateAnswer}
                   placeholder="Nhập lời giải của em vào đây"
                   ariaLabel="Bài làm của em"
                   rows={6}
                   readOnly={readOnly}
-                  errorLine={feedbackStale ? null : feedback?.errorLine}
+                  errorLine={errorLine}
                 />
               </EditorBoundary>
               {!readOnly ? (
                 <button
                   type="button"
                   onClick={() => analyzeAnswer()}
-                  disabled={tutorLoading}
+                  disabled={tutorPending !== null}
                   className="self-start rounded-2xl border border-blue-200 bg-white px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
                 >
-                  {tutorLoading ? "Đang gửi…" : "Gửi để nhận xét"}
+                  {tutorPending ? "Gia sư đang trả lời…" : "Gửi để nhận xét"}
                 </button>
               ) : null}
             </div>
@@ -474,9 +592,9 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
                 {message}
               </p>
             ) : null}
-            {error ? (
+            {shownError ? (
               <p role="alert" className="mt-3 text-sm text-red-600">
-                {error}
+                {shownError}
               </p>
             ) : null}
           </div>
@@ -499,9 +617,6 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
               >
                 {busy ? "Đang nộp…" : "Nộp bài"}
               </button>
-              <span className="text-xs text-blue-500">
-                Nhớ bấm Lưu tiến độ trước khi rời trang nhé.
-              </span>
             </div>
           ) : null}
         </section>
@@ -523,16 +638,13 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
           </div>
           <div className="min-h-0 flex-1 p-3 lg:p-0">
             <TutorPanel
-              feedback={feedback}
-              aiUsed={aiUsed}
-              loading={tutorLoading}
+              entries={entries}
+              pending={tutorPending}
               error={tutorError}
               hintsEnabled={assignment.hintsEnabled}
               maxHintLevel={assignment.maxHintLevel}
               readOnly={readOnly}
-              onAnalyze={() => analyzeAnswer()}
               onRequestHint={requestHint}
-              hintResponse={hintResponse}
               onChat={chatWithAI}
               chatEnabled={assignment.aiEnabled}
             />
@@ -551,10 +663,15 @@ export default function Workbench({ assignment, studentName }: WorkbenchProps) {
       <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-2 border-t border-blue-100 bg-white px-4 py-3 lg:hidden">
         <button
           type="button"
-          onClick={() => setTutorOpen(true)}
-          className="rounded-2xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+          onClick={openTutor}
+          className="relative rounded-2xl border border-blue-200 bg-white px-3 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
         >
-          Gia sư AI
+          {tutorPending ? "Đang trả lời…" : "Gia sư AI"}
+          {tutorUnread ? (
+            <span className="absolute -right-1 -top-2 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] leading-none text-white">
+              Mới
+            </span>
+          ) : null}
         </button>
         {!readOnly ? (
           <>

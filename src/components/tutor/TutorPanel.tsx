@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import MathText from "@/components/ui/MathText";
 import StageNotice from "@/components/ui/StageNotice";
@@ -21,8 +21,12 @@ export interface TutorFeedbackView {
   guidingQuestion: string | null;
   nextHint: string | null;
   verificationStatus: "verified" | "partial" | "unverified";
-  aiUsed?: boolean;
 }
+
+export type TutorEntry =
+  | { kind: "feedback"; feedback: TutorFeedbackView; aiUsed: boolean }
+  | { kind: "hint"; level: number; content: string }
+  | { kind: "student" | "tutor"; content: string };
 
 const STATUS_STYLES: Record<StepStatus, string> = {
   CORRECT: "border-green-200 bg-green-50 text-green-800",
@@ -32,270 +36,234 @@ const STATUS_STYLES: Record<StepStatus, string> = {
   NOT_VERIFIED: "border-blue-100 bg-blue-50/60 text-blue-700",
 };
 
-interface TutorPanelProps {
-  feedback: TutorFeedbackView | null;
+function FeedbackCard({
+  feedback,
+  aiUsed,
+}: {
+  feedback: TutorFeedbackView;
   aiUsed: boolean;
-  loading: boolean;
+}) {
+  const nextStep = feedback.nextHint ?? feedback.guidingQuestion;
+  const extraQuestion = feedback.nextHint ? feedback.guidingQuestion : null;
+
+  return (
+    <div className={`rounded-2xl border px-4 py-3 ${STATUS_STYLES[feedback.stepStatus]}`}>
+      <p className="text-xs font-medium">Nhận xét</p>
+      <div className="mt-1 text-sm leading-relaxed text-blue-950">
+        <MathText text={feedback.comment} />
+      </div>
+
+      {feedback.errorLocation ? (
+        <p className="mt-2 text-sm text-blue-950">
+          <strong>Xem lại:</strong> <MathText text={feedback.errorLocation} />
+        </p>
+      ) : null}
+
+      {nextStep ? (
+        <div className="mt-2 text-sm leading-relaxed text-blue-950">
+          <strong>Làm gì tiếp:</strong> <MathText text={nextStep} />
+        </div>
+      ) : null}
+
+      {feedback.errorKind || feedback.explanation || extraQuestion ? (
+        <details className="mt-2 text-sm text-blue-950">
+          <summary className="cursor-pointer py-1 text-xs font-medium text-blue-700">
+            Xem giải thích
+          </summary>
+          {feedback.errorKind ? (
+            <p className="mt-1 text-xs font-medium">
+              Loại lỗi: {ERROR_KIND_LABELS[feedback.errorKind] ?? feedback.errorKind}
+            </p>
+          ) : null}
+          {feedback.explanation ? (
+            <div className="mt-1 leading-relaxed">
+              <MathText text={feedback.explanation} />
+            </div>
+          ) : null}
+          {extraQuestion ? (
+            <div className="mt-2 leading-relaxed">
+              <MathText text={extraQuestion} />
+            </div>
+          ) : null}
+        </details>
+      ) : null}
+
+      <p className="mt-2 text-[11px] text-blue-700">
+        {!aiUsed
+          ? "Phản hồi từ kiểm chứng toán học (AI chưa được kết nối)."
+          : feedback.verificationStatus === "verified"
+            ? "Đã kiểm chứng bằng phép tính."
+            : "Gia sư có thể nhầm, em tự kiểm tra lại nhé."}
+      </p>
+    </div>
+  );
+}
+
+function EntryView({ entry }: { entry: TutorEntry }) {
+  if (entry.kind === "feedback") {
+    return <FeedbackCard feedback={entry.feedback} aiUsed={entry.aiUsed} />;
+  }
+  if (entry.kind === "hint") {
+    return (
+      <div className="rounded-2xl border border-green-200 bg-green-50 px-4 py-3">
+        <p className="text-xs font-medium text-green-700">
+          {HINT_LEVELS.find((hint) => hint.level === entry.level)?.label ??
+            `Gợi ý cấp ${entry.level}`}
+        </p>
+        <div className="mt-1 text-sm leading-relaxed text-green-900">
+          <MathText text={entry.content} />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div
+      className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed ${
+        entry.kind === "student"
+          ? "self-end bg-blue-600 text-white"
+          : "self-start border border-blue-100 bg-white text-blue-950"
+      }`}
+    >
+      <MathText text={entry.content} />
+    </div>
+  );
+}
+
+function entryKey(entry: TutorEntry, index: number, entries: TutorEntry[]): string {
+  if (entry.kind === "hint") return `hint-${entry.level}`;
+  const hintsBefore = entries
+    .slice(0, index)
+    .filter((other) => other.kind === "hint").length;
+  return `message-${index - hintsBefore}`;
+}
+
+interface TutorPanelProps {
+  entries: TutorEntry[];
+  pending: string | null;
   error: string | null;
   hintsEnabled: boolean;
   maxHintLevel: number;
   readOnly: boolean;
-  onAnalyze: () => void;
   onRequestHint: (level: number) => void;
-  hintResponse: { level: number; content: string } | null;
-  onChat: (
-    message: string,
-    history: Array<{ role: "student" | "tutor"; content: string }>,
-  ) => Promise<string>;
+  onChat: (message: string) => void;
   chatEnabled: boolean;
 }
 
-interface ChatEntry {
-  role: "student" | "tutor";
-  content: string;
-}
-
 export default function TutorPanel({
-  feedback,
-  aiUsed,
-  loading,
+  entries,
+  pending,
   error,
   hintsEnabled,
   maxHintLevel,
   readOnly,
-  onAnalyze,
   onRequestHint,
-  hintResponse,
   onChat,
   chatEnabled,
 }: TutorPanelProps) {
-  const [chatLog, setChatLog] = useState<ChatEntry[]>([]);
   const [chatInput, setChatInput] = useState("");
-  const [chatBusy, setChatBusy] = useState(false);
-  const [chatError, setChatError] = useState<string | null>(null);
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const latestFeedback = [...entries]
+    .reverse()
+    .find((entry) => entry.kind === "feedback");
 
-  const sendChat = async () => {
+  useEffect(() => {
+    const timeline = timelineRef.current;
+    const newest = timeline?.lastElementChild;
+    if (!timeline || !(newest instanceof HTMLElement)) return;
+    timeline.scrollTop = newest.offsetTop;
+  }, [entries, pending, error]);
+
+  const sendChat = () => {
     const message = chatInput.trim();
-    if (message.length === 0 || chatBusy) return;
-    setChatError(null);
-    setChatBusy(true);
-    setChatLog((previous) => [...previous, { role: "student", content: message }]);
+    if (message.length === 0 || pending) return;
     setChatInput("");
-    try {
-      const answer = await onChat(message, chatLog);
-      setChatLog((previous) => [...previous, { role: "tutor", content: answer }]);
-    } catch {
-      setChatError("Thầy/cô đang bận, em thử lại sau nhé.");
-    } finally {
-      setChatBusy(false);
-    }
+    onChat(message);
   };
+
   return (
     <section
       aria-label="Gia sư AI"
-      className="flex h-full flex-col gap-4 rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm"
+      className="flex h-full flex-col gap-3 rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm"
     >
       <div className="flex flex-none items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-blue-950">Gia sư AI</h2>
-        <span
-          className={`rounded-full border px-2.5 py-1 text-xs font-medium ${
-            feedback
-              ? STATUS_STYLES[feedback.stepStatus]
-              : "border-blue-200 bg-blue-50 text-blue-700"
-          }`}
-        >
-          {feedback
-            ? STEP_STATUS_LABELS[feedback.stepStatus]
-            : STEP_STATUS_LABELS.NOT_VERIFIED}
-        </span>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-      {loading ? (
-        <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3 text-sm text-blue-700">
-          Gia sư đang đọc bài làm của em…
-        </div>
-      ) : null}
-
-      {error ? (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      ) : null}
-
-      {!feedback && !loading ? (
-        <StageNotice>
-          {readOnly ? (
-            <>
-              Bài đã nộp. Em không thể gửi nhận xét mới nữa — nhận xét AI (nếu
-              em đã gửi trước đó) hiển thị ngay tại đây.
-            </>
-          ) : (
-            <>
-              Gia sư sẽ nhận xét khi em bấm <strong>Gửi để nhận xét</strong>{" "}
-              ở khu vực Bài làm. AI chỉ hướng dẫn — không làm thay em.
-            </>
-          )}
-        </StageNotice>
-      ) : null}
-
-      {feedback ? (
-        <div className="flex flex-col gap-3">
-          <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
-            <p className="text-xs font-medium text-blue-600">Nhận xét</p>
-            <div className="mt-1 text-sm leading-relaxed text-blue-900">
-              <MathText text={feedback.comment} />
-            </div>
-            {!aiUsed ? (
-              <p className="mt-1 text-[11px] text-blue-400">
-                Phản hồi từ kiểm chứng toán học (AI chưa được kết nối).
-              </p>
-            ) : null}
-          </div>
-
-          {feedback.errorKind ? (
-            <div className="rounded-2xl border border-red-100 bg-red-50/50 px-4 py-3">
-              <p className="text-xs font-medium text-red-700">
-                Loại lỗi: {ERROR_KIND_LABELS[feedback.errorKind] ?? feedback.errorKind}
-              </p>
-              {feedback.errorLocation ? (
-                <p className="mt-1 text-sm text-red-900">
-                  Vị trí: <MathText text={feedback.errorLocation} />
-                </p>
-              ) : null}
-              {feedback.explanation ? (
-                <div className="mt-1 text-sm leading-relaxed text-red-900">
-                  <MathText text={feedback.explanation} />
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {feedback.guidingQuestion ? (
-            <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
-              <p className="text-xs font-medium text-blue-600">Câu hỏi dẫn dắt</p>
-              <div className="mt-1 text-sm leading-relaxed text-blue-900">
-                <MathText text={feedback.guidingQuestion} />
-              </div>
-            </div>
-          ) : null}
-
-          {feedback.nextHint ? (
-            <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3">
-              <p className="text-xs font-medium text-blue-600">Gợi ý tiếp theo</p>
-              <div className="mt-1 text-sm leading-relaxed text-blue-900">
-                <MathText text={feedback.nextHint} />
-              </div>
-            </div>
-          ) : null}
-
-          <div className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-2.5 text-xs text-blue-600">
-            Trạng thái kiểm chứng:{" "}
-            <strong>
-              {feedback.verificationStatus === "verified"
-                ? "Đã kiểm chứng"
-                : feedback.verificationStatus === "partial"
-                  ? "Kiểm chứng một phần"
-                  : "Chưa kiểm chứng"}
-            </strong>
-          </div>
-        </div>
-      ) : null}
-
-      {/* ===== Yêu cầu phân tích / gợi ý ===== */}
-      {!readOnly ? (
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={onAnalyze}
-            disabled={loading}
-            className="rounded-2xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+        {latestFeedback ? (
+          <span
+            className={`rounded-full border px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[latestFeedback.feedback.stepStatus]}`}
           >
-            {loading ? "Đang phân tích…" : "Gửi để nhận xét"}
-          </button>
-
-          <p className="mt-1 text-sm font-medium text-blue-900">Yêu cầu gợi ý</p>
-          {HINT_LEVELS.map((hint) => {
-            const allowed = hintsEnabled && hint.level <= maxHintLevel;
-            return (
-              <button
-                key={hint.level}
-                type="button"
-                disabled={!allowed || loading}
-                onClick={() => onRequestHint(hint.level)}
-                title={
-                  allowed
-                    ? hint.description
-                    : "Giáo viên chưa cho phép cấp gợi ý này"
-                }
-                className={`rounded-2xl border px-4 py-2.5 text-left text-sm font-medium transition-colors ${
-                  allowed
-                    ? "border-blue-200 bg-white text-blue-700 hover:bg-blue-50"
-                    : "cursor-not-allowed border-blue-100 bg-blue-50/60 text-blue-300"
-                }`}
-              >
-                {hint.label}
-                <span className="block text-xs font-normal">
-                  {allowed ? hint.description : "Chưa được phép"}
-                </span>
-              </button>
-            );
-          })}
-
-          {hintResponse ? (
-            <div className="rounded-2xl border border-green-200 bg-green-50 px-4 py-3">
-              <p className="text-xs font-medium text-green-700">
-                Gợi ý cấp {hintResponse.level}
-              </p>
-              <div className="mt-1 text-sm leading-relaxed text-green-900">
-                <MathText text={hintResponse.content} />
-              </div>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+            {STEP_STATUS_LABELS[latestFeedback.feedback.stepStatus]}
+          </span>
+        ) : null}
       </div>
 
-      {/* ===== Chat hỏi đáp trực tiếp với AI ===== */}
+      <div
+        ref={timelineRef}
+        role="log"
+        className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
+      >
+        {entries.length === 0 && !pending && !error ? (
+          <StageNotice>
+            {readOnly ? (
+              <>
+                Em không thể gửi nhận xét mới nữa — nhận xét AI (nếu
+                em đã gửi trước đó) hiển thị ngay tại đây.
+              </>
+            ) : (
+              <>
+                Gia sư sẽ nhận xét khi em bấm <strong>Gửi để nhận xét</strong>{" "}
+                ở khu vực Bài làm. Em cũng có thể xin gợi ý hoặc hỏi trực tiếp
+                bên dưới. AI chỉ hướng dẫn — không làm thay em.
+              </>
+            )}
+          </StageNotice>
+        ) : null}
+
+        {entries.map((entry, index) => (
+          <EntryView key={entryKey(entry, index, entries)} entry={entry} />
+        ))}
+
+        {pending ? (
+          <p className="rounded-2xl border border-blue-100 bg-blue-50/40 px-4 py-3 text-sm text-blue-700">
+            {pending}
+          </p>
+        ) : null}
+
+        {error ? (
+          <p role="alert" className="text-sm text-red-600">
+            {error}
+          </p>
+        ) : null}
+      </div>
+
       {!readOnly ? (
         <div className="flex flex-none flex-col gap-2 border-t border-blue-100 pt-3">
-          <p className="text-sm font-medium text-blue-900">
-            Hỏi đáp trực tiếp với thầy/cô AI
-          </p>
-
-          {chatLog.length > 0 ? (
-            <div className="flex max-h-72 flex-col gap-2 overflow-y-auto rounded-2xl border border-blue-100 bg-blue-50/30 px-3 py-3">
-              {chatLog.map((entry, index) => (
-                <div
-                  key={index}
-                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed ${
-                    entry.role === "student"
-                      ? "self-end bg-blue-600 text-white"
-                      : "self-start border border-blue-100 bg-white text-blue-950"
+          <p className="text-xs font-medium text-blue-900">Xin gợi ý</p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {HINT_LEVELS.map((hint) => {
+              const allowed = hintsEnabled && hint.level <= maxHintLevel;
+              const title = allowed
+                ? `${hint.label}: ${hint.description}`
+                : `${hint.label}: giáo viên chưa cho phép`;
+              return (
+                <button
+                  key={hint.level}
+                  type="button"
+                  disabled={!allowed || pending !== null}
+                  onClick={() => onRequestHint(hint.level)}
+                  title={title}
+                  aria-label={title}
+                  className={`min-h-10 rounded-2xl border px-3 py-1 text-left text-xs font-medium transition-colors lg:min-h-8 ${
+                    allowed
+                      ? "border-blue-200 bg-white text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                      : "cursor-not-allowed border-blue-100 bg-blue-50/60 text-blue-300"
                   }`}
                 >
-                  <MathText text={entry.content} />
-                </div>
-              ))}
-              {chatBusy ? (
-                <div className="self-start rounded-2xl border border-blue-100 bg-white px-3 py-2 text-sm text-blue-600">
-                  Thầy/cô đang suy nghĩ…
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <p className="text-xs text-blue-500">
-              Em có thể hỏi trực tiếp: &ldquo;Vì sao em sai?&rdquo;,
-              &ldquo;Phần tiếp theo nên làm gì?&rdquo;,
-              &ldquo;Giải thích lại quy tắc chuyển vế nhé&rdquo;…
-            </p>
-          )}
-
-          {chatError ? (
-            <p role="alert" className="text-xs text-red-600">
-              {chatError}
-            </p>
-          ) : null}
+                  {hint.label.replace("Cấp ", "").replace(" –", ".")}
+                  {allowed ? null : " 🔒"}
+                </button>
+              );
+            })}
+          </div>
 
           {chatEnabled ? (
             <div className="flex items-end gap-2">
@@ -308,7 +276,8 @@ export default function TutorPanel({
                     sendChat();
                   }
                 }}
-                placeholder="Nhập câu hỏi cho thầy/cô AI…"
+                placeholder="Hỏi thầy/cô AI, vd: Vì sao em sai?"
+                aria-label="Câu hỏi cho thầy/cô AI"
                 rows={2}
                 maxLength={1000}
                 className="flex-1 resize-none rounded-2xl border border-blue-200 bg-white px-3 py-2 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:outline-none"
@@ -316,10 +285,10 @@ export default function TutorPanel({
               <button
                 type="button"
                 onClick={sendChat}
-                disabled={chatBusy || chatInput.trim().length === 0}
+                disabled={pending !== null || chatInput.trim().length === 0}
                 className="rounded-2xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
               >
-                {chatBusy ? "…" : "Gửi"}
+                Gửi
               </button>
             </div>
           ) : (
