@@ -43,10 +43,18 @@ const LINE_REF = new RegExp(
 const isAscending = (nums: number[]): boolean =>
   nums.every((n, i) => i === 0 || n > nums[i - 1]);
 
-export const maskLineRefs = (t: string): string =>
+export const replaceLineRefs = (
+  t: string,
+  replacer: (ref: string, label: string) => string,
+): string =>
   t.replace(LINE_REF, (ref, label: string) =>
-    isAscending((ref.match(/\d+/g) ?? []).map(Number)) ? label : ref,
+    isAscending((ref.match(/\d+/g) ?? []).map(Number))
+      ? replacer(ref, label)
+      : ref,
   );
+
+export const maskLineRefs = (t: string): string =>
+  replaceLineRefs(t, (_ref, label) => label);
 
 export const numsIn = (t: string): string[] =>
   norm(t).match(/\d+(?:\.\d+)?/g) ?? [];

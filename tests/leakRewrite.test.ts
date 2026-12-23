@@ -99,6 +99,60 @@ describe("lộ đáp án → nhờ AI viết lại, vẫn lộ thì bỏ câu", 
     expect(result.guidingQuestion).toBeNull();
   });
 
+  const lineRefContext = () => ({
+    ...context(),
+    problemContent: "Giải hệ: 2x - y = 5 và 3x + 2y = 11",
+    expectedAnswer: "x = 3, y = 1",
+    referenceSolution: "",
+    lines: ["y = 2x + 5", "3x + 2(2x + 5) = 11"],
+    errorLine: null,
+  });
+  const LINE_REF_LEAKY = {
+    ...LEAKY,
+    comment: "Ở dòng 1 em sai dấu. Đáp án phải có y = 1.",
+    explanation: null,
+    guidingQuestion: null,
+    nextHint: null,
+  };
+
+  it("viết lại giữ số dòng trùng với đáp án", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(reply(LINE_REF_LEAKY))
+      .mockResolvedValueOnce(
+        reply({
+          comment: "Ở dòng ⟦A⟧ em sai dấu. Em tính lại y nhé.",
+          explanation: null,
+          guidingQuestion: null,
+          nextHint: null,
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await analyzeAnswerWithAI(lineRefContext());
+    const rewriteBody = JSON.parse(String(fetchMock.mock.calls[1][1].body));
+    expect(rewriteBody.messages[1].content).toContain("Ở dòng ⟦A⟧ em sai dấu.");
+    expect(result.comment).toBe("Ở dòng 1 em sai dấu. Em tính lại y nhé.");
+  });
+
+  it("viết lại làm mất số dòng → bỏ bản viết lại, giữ câu gốc sạch", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(reply(LINE_REF_LEAKY))
+        .mockResolvedValueOnce(
+          reply({
+            comment: "Ở dòng  em sai dấu. Em tính lại y nhé.",
+            explanation: null,
+            guidingQuestion: null,
+            nextHint: null,
+          }),
+        ),
+    );
+    const result = await analyzeAnswerWithAI(lineRefContext());
+    expect(result.comment).toBe("Ở dòng 1 em sai dấu.");
+  });
+
   it("viết lại lỗi → bỏ câu lộ", async () => {
     vi.stubGlobal(
       "fetch",
