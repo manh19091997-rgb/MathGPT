@@ -13,6 +13,7 @@ import {
   reconcileFeedback,
 } from "@/lib/ai/feedback";
 import type { VerificationOutcome } from "@/lib/math/verify";
+import { replaceLineRefs } from "@/lib/ai/leak";
 import { leakFragments, stripAnswerLeak } from "@/lib/ai/leakGuard";
 import { DEFAULT_OPENAI_MODEL, samplingParams } from "@/lib/ai/openaiParams";
 
@@ -352,7 +353,7 @@ const REWRITE_SYSTEM = [
   "Một số câu đang nêu ra CỤM BỊ CẤM (giá trị, kết quả hoặc phép tính mà học sinh phải tự tìm).",
   "Viết lại đúng những câu chứa cụm bị cấm: bỏ cụm đó và KHÔNG thay bằng bất kỳ giá trị, số hay phép tính ra kết quả nào khác.",
   "GIỮ NGUYÊN ý hướng dẫn bằng lời: nói em cần xét trường hợp nào, xem lại phép tính ở dòng nào, đại lượng nào cần tìm. Ví dụ: 'thiếu trường hợp m = -1' → 'còn thiếu trường hợp giá trị m làm hệ số của x bằng 0'.",
-  "Số thứ tự dòng hoặc bước (như 'dòng 1') KHÔNG phải cụm bị cấm, kể cả khi trùng số: luôn giữ nguyên, không để trống sau chữ 'dòng'.",
+  "Ký hiệu dạng ⟦A⟧ thay cho số thứ tự (như 'dòng ⟦A⟧'), KHÔNG phải cụm bị cấm: chép lại nguyên vẹn mọi ký hiệu, không xoá, không đổi thành số.",
   "Câu không chứa cụm bị cấm: giữ nguyên từng chữ. Giữ cách xưng hô, độ dài tương đương, cách viết công thức và các nhãn đầu dòng như cũ.",
   "Trường nào đang là null thì trả null.",
 ].join("\n");
@@ -380,11 +381,20 @@ export async function rewriteLeakingFeedback(
   feedback: TutorFeedback,
   fragments: string[],
 ): Promise<TutorFeedback | null> {
+  const lineRefs: Array<{ token: string; ref: string; number: string }> = [];
+  const hideLineRefs = <T extends string | null>(text: T) =>
+    text === null
+      ? text
+      : replaceLineRefs(text, (ref, label) => {
+          const token = `⟦${String.fromCharCode(65 + lineRefs.length)}⟧`;
+          lineRefs.push({ token, ref, number: ref.slice(label.length).trim() });
+          return `${label} ${token}`;
+        });
   const texts = {
-    comment: feedback.comment,
-    explanation: feedback.explanation,
-    guidingQuestion: feedback.guidingQuestion,
-    nextHint: feedback.nextHint,
+    comment: hideLineRefs(feedback.comment),
+    explanation: hideLineRefs(feedback.explanation),
+    guidingQuestion: hideLineRefs(feedback.guidingQuestion),
+    nextHint: hideLineRefs(feedback.nextHint),
   };
   const rewritten = await openaiChatJSON(
     {
@@ -396,7 +406,25 @@ export async function rewriteLeakingFeedback(
     rewriteSchema,
     REWRITE_JSON_SCHEMA,
   ).catch(() => null);
-  return rewritten ? { ...feedback, ...rewritten } : null;
+  if (!rewritten) return null;
+  const written = Object.values(rewritten).join("\n");
+  const lostLineRef = lineRefs.some(
+    ({ token, ref }) => !written.includes(token) && !written.includes(ref),
+  );
+  if (lostLineRef) return null;
+  const restore = (text: string) =>
+    lineRefs.reduce(
+      (current, { token, number }) => current.replaceAll(token, () => number),
+      text,
+    );
+  return {
+    ...feedback,
+    comment: restore(rewritten.comment),
+    explanation: rewritten.explanation && restore(rewritten.explanation),
+    guidingQuestion:
+      rewritten.guidingQuestion && restore(rewritten.guidingQuestion),
+    nextHint: rewritten.nextHint && restore(rewritten.nextHint),
+  };
 }
 
 export function isAIConfigured(): boolean {
