@@ -87,7 +87,8 @@ export default function JoinForm({ initialCode }: JoinFormProps) {
           className="rounded-2xl border border-blue-200 bg-blue-50/50 px-4 py-2.5 text-sm text-blue-950 placeholder:text-blue-400 focus:border-blue-400 focus:bg-white focus:outline-none"
         />
         <span className="text-xs text-blue-500">
-          Tên này được dùng để giáo viên nhận ra em trong lớp.
+          Đã từng vào lớp này? Em nhập đúng tên cũ để thấy lại bài đã làm, tên
+          khác sẽ được tính là học sinh mới.
         </span>
       </label>
 

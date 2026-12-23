@@ -352,6 +352,7 @@ const REWRITE_SYSTEM = [
   "Một số câu đang nêu ra CỤM BỊ CẤM (giá trị, kết quả hoặc phép tính mà học sinh phải tự tìm).",
   "Viết lại đúng những câu chứa cụm bị cấm: bỏ cụm đó và KHÔNG thay bằng bất kỳ giá trị, số hay phép tính ra kết quả nào khác.",
   "GIỮ NGUYÊN ý hướng dẫn bằng lời: nói em cần xét trường hợp nào, xem lại phép tính ở dòng nào, đại lượng nào cần tìm. Ví dụ: 'thiếu trường hợp m = -1' → 'còn thiếu trường hợp giá trị m làm hệ số của x bằng 0'.",
+  "Số thứ tự dòng hoặc bước (như 'dòng 1') KHÔNG phải cụm bị cấm, kể cả khi trùng số: luôn giữ nguyên, không để trống sau chữ 'dòng'.",
   "Câu không chứa cụm bị cấm: giữ nguyên từng chữ. Giữ cách xưng hô, độ dài tương đương, cách viết công thức và các nhãn đầu dòng như cũ.",
   "Trường nào đang là null thì trả null.",
 ].join("\n");

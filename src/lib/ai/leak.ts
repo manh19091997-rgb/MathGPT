@@ -27,6 +27,27 @@ export function norm(t: string): string {
     );
 }
 
+const REF_LABEL =
+  "(?<!\\p{L})(dòng|bước|phương\\s+trình|(?<!(?:chú|lưu|để|đồng)\\s+)ý)";
+const REF_NUM = "\\$?\\(?\\d{1,2}\\)?\\$?";
+const REF_JOIN = "\\s*(?:và|với|đến|–|-)\\s*(?:(?:dòng|bước|phương\\s+trình|ý)\\s+)?";
+const NOT_A_VALUE =
+  "(?!\\s*(?:là|bằng|chính|mới|sẽ|thì|cũng|phải|thỏa|thoả|nghiệm)(?!\\p{L}))";
+const REF_END = "(?![\\p{L}\\d$)]|[.,]\\d|\\s*[=+*/^]|\\s*[-−–]\\s*\\d)";
+
+const LINE_REF = new RegExp(
+  `${REF_LABEL}\\s+(?:thứ\\s+|số\\s+)?${REF_NUM}(?:(?:\\s*,\\s*${REF_NUM})*(?:${REF_JOIN}${REF_NUM})+${NOT_A_VALUE})?${REF_END}`,
+  "giu",
+);
+
+const isAscending = (nums: number[]): boolean =>
+  nums.every((n, i) => i === 0 || n > nums[i - 1]);
+
+export const maskLineRefs = (t: string): string =>
+  t.replace(LINE_REF, (ref, label: string) =>
+    isAscending((ref.match(/\d+/g) ?? []).map(Number)) ? label : ref,
+  );
+
 export const numsIn = (t: string): string[] =>
   norm(t).match(/\d+(?:\.\d+)?/g) ?? [];
 
@@ -112,18 +133,19 @@ function assertsNum(text: string, n: string): boolean {
 }
 
 export function leaks(reply: string, s: SecretContext): boolean {
+  const prose = maskLineRefs(reply);
   const inProblem = new Set(numsIn(s.problem));
   const secrets = answerSecrets(s);
   if (
     secrets.some((n) =>
-      inProblem.has(n) ? assertsNum(reply, n) : hasNum(reply, n),
+      inProblem.has(n) ? assertsNum(prose, n) : hasNum(prose, n),
     )
   ) {
     return true;
   }
 
   const signedSecrets = signedAnswerSecrets(s);
-  if (signedSecrets.some((n) => hasSignedNum(reply, n))) return true;
+  if (signedSecrets.some((n) => hasSignedNum(prose, n))) return true;
 
   const answer = canon(s.expectedAnswer ?? "");
   if (
@@ -178,7 +200,7 @@ export function leaksCalc(reply: string, s: SecretContext): boolean {
   );
   if (!secret.size) return false;
 
-  const t = calcForm(reply);
+  const t = maskLineRefs(calcForm(reply));
   const mine = calcForm(s.studentWork.join("\n")).replace(/\s+/g, "");
   for (const m of t.matchAll(
     /(\d+(?:[.,]\d+)?)\s*([+\-*/:])\s*(\d+(?:[.,]\d+)?)/g,

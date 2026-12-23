@@ -5,6 +5,7 @@ import {
   leaks,
   leaksCalc,
   leaksIntermediate,
+  maskLineRefs,
   numsIn,
   signedNumsIn,
   type SecretContext,
@@ -58,13 +59,14 @@ function leakFinder(
 
   return (text) => {
     const found: string[] = [];
+    const prose = maskLineRefs(text);
     for (const [match] of text.matchAll(EXPR_PATTERN)) {
       if (!allow.includes(compact(match)) && !restatesCorrectWork(match)) {
         found.push(match);
       }
     }
     for (const n of signedSecrets) {
-      if (new RegExp(`(?<![\\d.])${escape(n)}(?!\\d|\\.(?=\\d))`).test(text)) {
+      if (new RegExp(`(?<![\\d.])${escape(n)}(?!\\d|\\.(?=\\d))`).test(prose)) {
         found.push(n);
       }
     }
@@ -75,7 +77,7 @@ function leakFinder(
         }
       }
       for (const n of secretNums) {
-        if (new RegExp(`(?<!\\d)${escape(n)}(?!\\d)`).test(text)) found.push(n);
+        if (new RegExp(`(?<!\\d)${escape(n)}(?!\\d)`).test(prose)) found.push(n);
       }
     }
     return found;

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { TutorFeedbackView } from "@/components/tutor/TutorPanel";
+import type { TutorEntry } from "@/components/tutor/TutorPanel";
 import type { CurrentStudent } from "@/lib/auth/studentSession";
 import { createServiceClient } from "@/lib/supabase/server";
 
@@ -20,7 +20,7 @@ export interface StudentAssignmentView {
   content: string;
   problemImagePath: string | null;
   answer: string;
-  feedback: TutorFeedbackView | null;
+  tutorEntries: TutorEntry[];
 }
 
 export interface StudentAssignmentListItem {
@@ -62,6 +62,64 @@ export async function listAssignmentsForStudent(
   });
 }
 
+async function loadTutorEntries(submissionId: string): Promise<TutorEntry[]> {
+  const service = createServiceClient();
+  const [{ data: latest }, { data: hintRows }] = await Promise.all([
+    service
+      .from("tutor_feedback")
+      .select(
+        "step_status, error_kind, comment, error_location, explanation, guiding_question, next_hint, verification_status, error_line, ai_used, created_at",
+      )
+      .eq("submission_id", submissionId)
+      .eq("kind", "step_analysis")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    service
+      .from("tutor_feedback")
+      .select("hint_level_used, next_hint, created_at")
+      .eq("submission_id", submissionId)
+      .eq("kind", "hint")
+      .order("created_at", { ascending: false })
+      .limit(100),
+  ]);
+
+  const dated: { createdAt: string; entry: TutorEntry }[] = [];
+  if (latest) {
+    dated.push({
+      createdAt: latest.created_at,
+      entry: {
+        kind: "feedback",
+        aiUsed: latest.ai_used ?? true,
+        feedback: {
+          stepStatus: latest.step_status,
+          errorKind: latest.error_kind,
+          comment: latest.comment,
+          errorLocation: latest.error_location || null,
+          explanation: latest.explanation || null,
+          guidingQuestion: latest.guiding_question || null,
+          nextHint: latest.next_hint || null,
+          verificationStatus: latest.verification_status,
+          errorLine: latest.error_line ?? null,
+        },
+      },
+    });
+  }
+  const seenLevels = new Set<number>();
+  for (const row of hintRows ?? []) {
+    const level = row.hint_level_used;
+    if (!level || !row.next_hint || seenLevels.has(level)) continue;
+    seenLevels.add(level);
+    dated.push({
+      createdAt: row.created_at,
+      entry: { kind: "hint", level, content: row.next_hint },
+    });
+  }
+  return dated
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    .map(({ entry }) => entry);
+}
+
 export async function getAssignmentForStudent(
   student: CurrentStudent,
   assignmentId: string,
@@ -90,33 +148,9 @@ export async function getAssignmentForStudent(
     .limit(1)
     .maybeSingle();
 
-  let feedback: TutorFeedbackView | null = null;
-  if (submission) {
-    const { data: latest } = await service
-      .from("tutor_feedback")
-      .select(
-        "step_status, error_kind, comment, error_location, explanation, guiding_question, next_hint, verification_status, error_line, ai_used",
-      )
-      .eq("submission_id", submission.id)
-      .eq("kind", "step_analysis")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (latest) {
-      feedback = {
-        stepStatus: latest.step_status,
-        errorKind: latest.error_kind,
-        comment: latest.comment,
-        errorLocation: latest.error_location || null,
-        explanation: latest.explanation || null,
-        guidingQuestion: latest.guiding_question || null,
-        nextHint: latest.next_hint || null,
-        verificationStatus: latest.verification_status,
-        errorLine: latest.error_line ?? null,
-        aiUsed: latest.ai_used ?? true,
-      };
-    }
-  }
+  const tutorEntries = submission
+    ? await loadTutorEntries(submission.id)
+    : [];
 
   return {
     id: data.id,
@@ -137,7 +171,7 @@ export async function getAssignmentForStudent(
     content: data.content,
     problemImagePath: data.problem_image_path ?? null,
     answer: submission?.answer ?? "",
-    feedback,
+    tutorEntries,
   };
 }
 

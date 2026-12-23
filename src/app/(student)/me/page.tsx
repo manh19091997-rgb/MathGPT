@@ -5,7 +5,10 @@ import StudentLogoutButton from "@/components/student/StudentLogoutButton";
 import EmptyState from "@/components/ui/EmptyState";
 import MathText from "@/components/ui/MathText";
 import { getCurrentStudent } from "@/lib/auth/studentSession";
-import { listAssignmentsForStudent } from "@/lib/db/submissions";
+import {
+  listAssignmentsForStudent,
+  type StudentAssignmentListItem,
+} from "@/lib/db/submissions";
 
 const STATUS_LABELS: Record<string, string> = {
   not_started: "Chưa làm",
@@ -13,6 +16,74 @@ const STATUS_LABELS: Record<string, string> = {
   submitted: "Đã nộp",
   graded: "Đã chấm",
 };
+
+function isDone(assignment: StudentAssignmentListItem): boolean {
+  return (
+    assignment.submissionStatus === "submitted" ||
+    assignment.submissionStatus === "graded"
+  );
+}
+
+function AssignmentSection({
+  title,
+  assignments,
+  emptyText,
+}: {
+  title: string;
+  assignments: StudentAssignmentListItem[];
+  emptyText?: string;
+}) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-3">
+      <h2 className="text-base font-semibold text-blue-950">
+        {title} ({assignments.length})
+      </h2>
+      {assignments.length === 0 ? (
+        <p className="text-sm text-blue-700">{emptyText}</p>
+      ) : null}
+      {assignments.map((assignment) => (
+        <AssignmentCard key={assignment.id} assignment={assignment} />
+      ))}
+    </section>
+  );
+}
+
+function AssignmentCard({
+  assignment,
+}: {
+  assignment: StudentAssignmentListItem;
+}) {
+  const done = isDone(assignment);
+  const closed = !done && assignment.status === "closed";
+  const badgeStyle = done
+    ? "bg-green-50 text-green-700"
+    : closed
+      ? "bg-slate-100 text-slate-600"
+      : assignment.submissionStatus === "in_progress"
+        ? "bg-amber-50 text-amber-700"
+        : "bg-blue-50 text-blue-600";
+
+  return (
+    <Link
+      href={`/work/${assignment.id}`}
+      className="rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm transition-shadow hover:shadow-md"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 className="text-lg font-semibold text-blue-950">
+          <MathText text={assignment.name} />
+        </h3>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${badgeStyle}`}>
+          {closed ? "Đã đóng" : STATUS_LABELS[assignment.submissionStatus]}
+        </span>
+      </div>
+      {assignment.topic ? (
+        <p className="mt-1 text-sm text-blue-700">
+          <MathText text={assignment.topic} />
+        </p>
+      ) : null}
+    </Link>
+  );
+}
 
 export default function StudentHomePage() {
   return (
@@ -46,21 +117,25 @@ async function StudentOverview() {
     );
   }
 
-  const assignments = await listAssignmentsForStudent(student);
+  const assignments = (await listAssignmentsForStudent(student)).reverse();
+  const todo = assignments
+    .filter((assignment) => !isDone(assignment) && assignment.status !== "closed")
+    .sort(
+      (a, b) =>
+        Number(b.submissionStatus === "in_progress") -
+        Number(a.submissionStatus === "in_progress"),
+    );
+  const finished = assignments.filter((assignment) => !todo.includes(assignment));
 
   return (
     <>
-      <section className="rounded-3xl border border-blue-100 bg-white px-6 py-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-blue-700">
-          Xin chào, <strong className="text-blue-950">{student.displayName}</strong>!
+          Xin chào, <strong className="text-blue-950">{student.displayName}</strong>{" "}
+          · Lớp <strong className="text-blue-950">{student.className}</strong>
         </p>
-        <p className="mt-1 text-sm text-blue-700">
-          Lớp: <strong className="text-blue-950">{student.className}</strong>
-        </p>
-        <div className="mt-4">
-          <StudentLogoutButton />
-        </div>
-      </section>
+        <StudentLogoutButton />
+      </div>
 
       {assignments.length === 0 ? (
         <EmptyState
@@ -68,44 +143,17 @@ async function StudentOverview() {
           description="Khi giáo viên giao bài, danh sách bài tập sẽ hiển thị tại đây kèm trạng thái."
         />
       ) : (
-        <section className="flex flex-col gap-3">
-          {assignments.map((assignment) => {
-            const isDone =
-              assignment.submissionStatus === "submitted" ||
-              assignment.submissionStatus === "graded";
-            return (
-              <Link
-                key={assignment.id}
-                href={`/work/${assignment.id}`}
-                className="rounded-3xl border border-blue-100 bg-white px-5 py-5 shadow-sm transition-shadow hover:shadow-md"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h2 className="text-lg font-semibold text-blue-950">
-                    <MathText text={assignment.name} />
-                  </h2>
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                      isDone
-                        ? "bg-green-50 text-green-700"
-                        : assignment.submissionStatus === "in_progress"
-                          ? "bg-amber-50 text-amber-700"
-                          : "bg-blue-50 text-blue-600"
-                    }`}
-                  >
-                    {STATUS_LABELS[assignment.submissionStatus]}
-                  </span>
-                </div>
-                {assignment.topic ? (
-                  <p className="mt-1 text-sm text-blue-700">
-                    <MathText text={assignment.topic} />
-                  </p>
-                ) : null}
-              </Link>
-            );
-          })}
-        </section>
+        <>
+          <AssignmentSection
+            title="Cần làm"
+            assignments={todo}
+            emptyText="Em đã làm hết bài được giao."
+          />
+          {finished.length > 0 ? (
+            <AssignmentSection title="Đã xong hoặc đã đóng" assignments={finished} />
+          ) : null}
+        </>
       )}
-
     </>
   );
 }

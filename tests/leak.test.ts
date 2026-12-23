@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { leaks, leaksCalc, leaksIntermediate } from "@/lib/ai/leak";
-import { leakFragments, stripAnswerLeak } from "@/lib/ai/leakGuard";
+import {
+  leaks,
+  leaksCalc,
+  leaksIntermediate,
+  maskLineRefs,
+} from "@/lib/ai/leak";
+import { isLeaking, leakFragments, stripAnswerLeak } from "@/lib/ai/leakGuard";
 import { makeFeedback } from "./helpers/feedback";
 
 const studentWork = `3x + 2y = 6
@@ -417,5 +422,90 @@ describe("Bỏ cả câu lộ đáp án thay vì chèn chữ giữa câu", () =>
         secrets,
       ),
     ).toContain("m = -1");
+  });
+});
+
+describe("số thứ tự dòng/bước không phải đáp án", () => {
+  const problem = "Giải hệ: 2x - y = 5 và 3x + 2y = 11";
+  const lines = ["y = 2x + 5", "3x + 2(2x + 5) = 11"];
+  const secrets = {
+    expectedAnswer: "x = 3, y = 1",
+    studentLines: lines.join("\n"),
+  };
+  const secretCtx = {
+    expectedAnswer: "x = 3, y = 1",
+    problem,
+    studentWork: lines,
+  };
+  const allowed = [problem, ...lines].join("\n");
+  const safeTexts = [
+    "Bước rút y ở dòng 1 bị sai dấu nên dòng 2 cũng bị ảnh hưởng.",
+    "Em xem lại Dòng 1: dấu của hạng tử chưa đúng.",
+    "Em kiểm tra dòng 1 và 3 nhé.",
+    "Em làm lại từ bước 1 nhé.",
+    "Ở dòng thứ 3, em chuyển vế nhầm.",
+    "Em xem lại phương trình (1) nhé.",
+    "Em cộng phương trình (1) với phương trình (2) xem sao.",
+    "Phương trình 1 bị sai dấu.",
+    "Em xem lại ý 1 nhé.",
+    "Ở dòng số 1, em chuyển vế nhầm.",
+    "Dòng 1, 2 và 3 sai dấu.",
+    "Em xem lại dòng 1-3 nhé.",
+  ];
+
+  it("nhắc số dòng → không bị coi là lộ, giữ nguyên câu", () => {
+    for (const text of safeTexts) {
+      const feedback = makeFeedback({ stepStatus: "INCORRECT", comment: text });
+      expect(leakFragments(feedback, allowed, secrets), text).toEqual([]);
+      expect(stripAnswerLeak(feedback, allowed, secrets).comment).toBe(text);
+      expect(isLeaking(text, secretCtx), text).toBe(false);
+    }
+    expect(
+      isLeaking("Em xem lại dòng 1-3 nhé.", {
+        ...secretCtx,
+        expectedAnswer: "x = 2",
+        studentWork: [],
+        problem: "",
+      }),
+    ).toBe(false);
+  });
+
+  it("đáp án nằm cạnh số dòng vẫn bị chặn", () => {
+    for (const text of [
+      "Ở dòng 1 thì y phải bằng 1.",
+      "Dòng 2 cho kết quả là 1 nhé.",
+      "Em viết thêm dòng y = 1 nhé.",
+      "Em viết thêm dòng 1 = y nhé.",
+      "Ở dòng 2, 1 là nghiệm.",
+      "Ở dòng 2 và 1 là giá trị của y.",
+      "Từ bước 2 đến 1 là nghiệm.",
+      "Em chú ý 1 là nghiệm.",
+      "Phương trình có nghiệm y là 1.",
+    ]) {
+      const feedback = makeFeedback({ stepStatus: "INCORRECT", comment: text });
+      expect(leakFragments(feedback, allowed, secrets), text).not.toEqual([]);
+      expect(leaks(text, secretCtx), text).toBe(true);
+    }
+  });
+
+  it("số đứng sau danh sách dòng mà là giá trị thì vẫn bị chặn", () => {
+    const ctx = { expectedAnswer: "y = 7", problem: "", studentWork: ["y"] };
+    expect(leaks("Ở dòng 2 và 7 là giá trị của y.", ctx)).toBe(true);
+    expect(leaks("Ở dòng 2 và 7 chính là y.", ctx)).toBe(true);
+    expect(leaks("Em xem lại dòng 2 và 7.", ctx)).toBe(false);
+  });
+
+  it("phép tính cạnh nhãn dòng vẫn bị chặn", () => {
+    const ctx = { expectedAnswer: "y = 3", problem: "", studentWork: ["y"] };
+    expect(leaksCalc("Ở dòng 1 em lấy 5 - 2 nhé.", ctx)).toBe(true);
+    expect(leaksCalc("Ở bước 5 trừ 2 nhé.", ctx)).toBe(true);
+    expect(leaksCalc("Ở bước 2 chia 6 cho 2 nhé.", ctx)).toBe(true);
+  });
+
+  it("chỉ bỏ số thứ tự, không bỏ số của biểu thức", () => {
+    expect(maskLineRefs("dòng 5x = 20")).toBe("dòng 5x = 20");
+    expect(maskLineRefs("dòng 12 + 3")).toBe("dòng 12 + 3");
+    expect(maskLineRefs("dòng 2,5 mét")).toBe("dòng 2,5 mét");
+    expect(maskLineRefs("dòng $1$ sai")).toBe("dòng sai");
   });
 });
