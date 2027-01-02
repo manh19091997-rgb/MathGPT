@@ -107,6 +107,7 @@ export async function answerTutorChat(
     maxHintLevel,
     history: input.history,
     internalNotes,
+    grade: tutorContext.grade,
   };
 
   let answer = await chatWithTutor({ ...baseCtx, message: input.message });

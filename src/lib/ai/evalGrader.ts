@@ -9,6 +9,7 @@ import {
   resolveFinalCorrect,
 } from "@/lib/ai/evalRules";
 import { TUTOR_ERROR_KINDS } from "@/lib/ai/feedback";
+import { lowerGradeRule } from "@/lib/ai/gradeRule";
 import { chatJSON } from "@/lib/ai/vision";
 import { verifyFinalAnswer } from "@/lib/math/verify";
 import type { CurrentStudent } from "@/lib/auth/studentSession";
@@ -47,6 +48,7 @@ export interface GradableAssignment {
   common_mistakes: string | null;
   reference_solution: string | null;
   grading_guide: string | null;
+  grade?: number;
 }
 
 export async function evaluateAnswer(
@@ -75,13 +77,13 @@ export async function evaluateAnswer(
     [
       {
         role: "system",
-        content: evalSystem({
+        content: `${evalSystem({
           content: assignment.content,
           expectedAnswer: assignment.expected_answer,
           commonMistakes,
           referenceSolution: assignment.reference_solution ?? "",
           gradingGuide: assignment.grading_guide ?? "",
-        }),
+        })}${lowerGradeRule(assignment.grade)}`,
       },
       { role: "user", content: workBlock },
     ],
@@ -132,7 +134,7 @@ export async function gradeSubmissionAI(
     const { data: assignment } = await service
       .from("assignments")
       .select(
-        "id, content, expected_answer, common_mistakes, reference_solution, grading_guide",
+        "id, content, expected_answer, common_mistakes, reference_solution, grading_guide, classes(grade)",
       )
       .eq("id", assignmentId)
       .maybeSingle();
@@ -144,7 +146,11 @@ export async function gradeSubmissionAI(
       .eq("submission_id", submission.id)
       .eq("kind", "hint");
 
-    const evaluated = await evaluateAnswer(assignment, submission.answer);
+    const klass = assignment.classes as unknown as { grade: number } | null;
+    const evaluated = await evaluateAnswer(
+      { ...assignment, grade: klass?.grade },
+      submission.answer,
+    );
 
     const { error } = await service.from("submission_evals").upsert(
       {

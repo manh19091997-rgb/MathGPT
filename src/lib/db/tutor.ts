@@ -20,6 +20,7 @@ export interface TutorContext {
   assignmentOpen: boolean;
   submissionId: string | null;
   answer: string;
+  grade?: number;
 }
 
 export async function getTutorContext(
@@ -32,7 +33,7 @@ export async function getTutorContext(
     service
       .from("assignments")
       .select(
-        "id, class_id, status, ai_enabled, hints_enabled, max_hint_level, show_solution_after_submit, answer_open_at, content, expected_answer, reference_solution, grading_guide, common_mistakes, hints",
+        "id, class_id, status, ai_enabled, hints_enabled, max_hint_level, show_solution_after_submit, answer_open_at, content, expected_answer, reference_solution, grading_guide, common_mistakes, hints, classes(grade)",
       )
       .eq("id", assignmentId)
       .eq("class_id", student.classId)
@@ -78,6 +79,7 @@ export async function getTutorContext(
     assignmentOpen: assignment.status !== "closed",
     submissionId: submission?.id ?? null,
     answer: submission?.answer ?? "",
+    grade: (assignment.classes as unknown as { grade: number } | null)?.grade,
   };
 }
 

@@ -99,6 +99,7 @@ export async function analyzeStudentAnswer(
         errorLine,
         verification,
         errorRepeatCount,
+        grade: context.grade,
         maxHintLevel: Math.min(context.maxHintLevel, 3, errorRepeatCount + 1),
         lineFacts: [
           ...lineFacts(lines, context.problemContent),

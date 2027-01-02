@@ -17,6 +17,7 @@ import {
   samplingParams,
   type ReasoningEffort,
 } from "@/lib/ai/openaiParams";
+import { gradeRule } from "@/lib/ai/gradeRule";
 import { hasUniqueSolution, verifyFinalAnswer } from "@/lib/math/verify";
 
 export const extractedProblemSchema = z.object({
@@ -349,11 +350,6 @@ export async function readSolutionFromImage(
     ],
   );
 }
-
-const gradeRule = (grade?: number): string =>
-  grade
-    ? `\nKiến thức: chỉ dùng đến hết lớp ${grade} (GDPT 2018) — KHÔNG đạo hàm, tích phân, logarit, vectơ, ma trận.${grade < 9 ? " Lớp dưới 9: không phương trình bậc hai, Vi-ét, căn bậc ba." : ""}${grade < 10 ? " Lớp dưới 10: không logarit, vectơ, bất phương trình bậc hai." : ""}`
-    : "";
 
 async function readWithChecks<T>(
   ask: (feedback: string | null) => Promise<T>,
